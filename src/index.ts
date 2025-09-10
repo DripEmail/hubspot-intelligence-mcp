@@ -1,0 +1,460 @@
+#!/usr/bin/env node
+
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import {
+  CallToolRequestSchema,
+  ErrorCode,
+  ListToolsRequestSchema,
+  McpError,
+} from '@modelcontextprotocol/sdk/types.js';
+import * as dotenv from 'dotenv';
+import { HubSpotClient } from './hubspot-client.js';
+import { IntelligenceService } from './intelligence-service.js';
+
+dotenv.config();
+
+class HubSpotIntelligenceMCPServer {
+  private server: Server;
+  private hubspotClient: HubSpotClient;
+  private intelligenceService: IntelligenceService;
+
+  constructor() {
+    const accessToken = process.env.HUBSPOT_ACCESS_TOKEN;
+    const refreshToken = process.env.HUBSPOT_REFRESH_TOKEN;
+    const clientId = process.env.HUBSPOT_CLIENT_ID;
+    const clientSecret = process.env.HUBSPOT_CLIENT_SECRET;
+
+    if (!accessToken || !refreshToken) {
+      throw new Error('HUBSPOT_ACCESS_TOKEN and HUBSPOT_REFRESH_TOKEN are required');
+    }
+
+    this.hubspotClient = new HubSpotClient(accessToken, refreshToken, clientId, clientSecret);
+    this.intelligenceService = new IntelligenceService(this.hubspotClient);
+
+    this.server = new Server(
+      {
+        name: 'hubspot-intelligence-mcp-server',
+        version: '1.0.0',
+      },
+      {
+        capabilities: {
+          tools: {},
+        },
+      }
+    );
+
+    this.setupToolHandlers();
+  }
+
+  private setupToolHandlers() {
+    this.server.setRequestHandler(ListToolsRequestSchema, async () => {
+      return {
+        tools: [
+          {
+            name: 'search_customers',
+            description: 'Search for companies and contacts in HubSpot by name or keyword',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                query: {
+                  type: 'string',
+                  description: 'Search query (company name, contact name, or keyword)',
+                },
+              },
+              required: ['query'],
+            },
+          },
+          {
+            name: 'get_customer_overview',
+            description: 'Get comprehensive customer intelligence including company info, contacts, deals, and support tickets',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                customerName: {
+                  type: 'string',
+                  description: 'Name of the customer/company to analyze',
+                },
+              },
+              required: ['customerName'],
+            },
+          },
+          {
+            name: 'get_customer_deals',
+            description: 'Get all deals associated with a specific customer',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                customerName: {
+                  type: 'string',
+                  description: 'Name of the customer/company',
+                },
+              },
+              required: ['customerName'],
+            },
+          },
+          {
+            name: 'get_customer_tickets',
+            description: 'Get all support tickets for a specific customer',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                customerName: {
+                  type: 'string',
+                  description: 'Name of the customer/company',
+                },
+              },
+              required: ['customerName'],
+            },
+          },
+          {
+            name: 'get_customer_contacts',
+            description: 'Get all contacts associated with a specific customer',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                customerName: {
+                  type: 'string',
+                  description: 'Name of the customer/company',
+                },
+              },
+              required: ['customerName'],
+            },
+          },
+          {
+            name: 'get_customer_emails',
+            description: 'Get all email communications for a specific customer',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                customerName: {
+                  type: 'string',
+                  description: 'Name of the customer/company',
+                },
+              },
+              required: ['customerName'],
+            },
+          },
+          {
+            name: 'get_top_accounts',
+            description: 'Get top customer accounts ranked by revenue with comprehensive intelligence',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                limit: {
+                  type: 'number',
+                  description: 'Number of top accounts to return (default: 10)',
+                  default: 10,
+                },
+              },
+            },
+          },
+        ],
+      };
+    });
+
+    this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
+      const { name, arguments: args } = request.params;
+
+      try {
+        switch (name) {
+          case 'search_customers': {
+            const { query } = args as { query: string };
+            const results = await this.intelligenceService.searchCustomers(query);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    query,
+                    results: {
+                      companies: results.companies.length,
+                      contacts: results.contacts.length
+                    },
+                    companies: results.companies.map(company => ({
+                      id: company.id,
+                      name: company.properties.name,
+                      domain: company.properties.domain,
+                      industry: company.properties.industry,
+                      location: [company.properties.city, company.properties.state, company.properties.country]
+                        .filter(Boolean).join(', '),
+                      employees: company.properties.numberofemployees,
+                      revenue: company.properties.annualrevenue
+                    })),
+                    contacts: results.contacts.map(contact => ({
+                      id: contact.id,
+                      name: [contact.properties.firstname, contact.properties.lastname]
+                        .filter(Boolean).join(' '),
+                      email: contact.properties.email,
+                      phone: contact.properties.phone,
+                      title: contact.properties.jobtitle,
+                      stage: contact.properties.lifecyclestage
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'get_customer_overview': {
+            const { customerName } = args as { customerName: string };
+            const overview = await this.intelligenceService.getCustomerOverview(customerName);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    customer: customerName,
+                    summary: {
+                      totalRevenue: overview.totalRevenue,
+                      dealCount: overview.dealCount,
+                      ticketCount: overview.ticketCount,
+                      emailCount: overview.emailCount || 0,
+                      lastActivity: overview.lastActivity,
+                      contactCount: overview.contacts?.length || 0
+                    },
+                    company: {
+                      id: overview.company?.id,
+                      name: overview.company?.properties.name,
+                      domain: overview.company?.properties.domain,
+                      industry: overview.company?.properties.industry,
+                      location: [
+                        overview.company?.properties.city,
+                        overview.company?.properties.state,
+                        overview.company?.properties.country
+                      ].filter(Boolean).join(', '),
+                      employees: overview.company?.properties.numberofemployees,
+                      annualRevenue: overview.company?.properties.annualrevenue
+                    },
+                    recentDeals: overview.deals?.slice(0, 5).map(deal => ({
+                      id: deal.id,
+                      name: deal.properties.dealname,
+                      amount: deal.properties.amount,
+                      stage: deal.properties.dealstage,
+                      closeDate: deal.properties.closedate,
+                      created: deal.properties.createdate
+                    })),
+                    keyContacts: overview.contacts?.slice(0, 5).map(contact => ({
+                      id: contact.id,
+                      name: [contact.properties.firstname, contact.properties.lastname]
+                        .filter(Boolean).join(' '),
+                      email: contact.properties.email,
+                      title: contact.properties.jobtitle,
+                      stage: contact.properties.lifecyclestage
+                    })),
+                    recentTickets: overview.tickets?.slice(0, 5).map(ticket => ({
+                      id: ticket.id,
+                      subject: ticket.properties.subject,
+                      priority: ticket.properties.hs_ticket_priority,
+                      category: ticket.properties.hs_ticket_category,
+                      stage: ticket.properties.hs_pipeline_stage,
+                      created: ticket.properties.createdate,
+                      closed: ticket.properties.closed_date
+                    })),
+                    recentEmails: overview.emails?.slice(0, 5).map(email => ({
+                      id: email.id,
+                      subject: email.properties.hs_email_subject,
+                      direction: email.properties.hs_email_direction,
+                      from: email.properties.hs_email_from_email,
+                      to: email.properties.hs_email_to_email,
+                      timestamp: email.properties.hs_timestamp,
+                      status: email.properties.hs_email_status,
+                      created: email.properties.createdate
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'get_customer_deals': {
+            const { customerName } = args as { customerName: string };
+            const deals = await this.intelligenceService.getCustomerDeals(customerName);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    customer: customerName,
+                    dealCount: deals.length,
+                    totalValue: deals.reduce((sum, deal) => sum + parseFloat(deal.properties.amount || '0'), 0),
+                    deals: deals.map(deal => ({
+                      id: deal.id,
+                      name: deal.properties.dealname,
+                      amount: deal.properties.amount,
+                      stage: deal.properties.dealstage,
+                      pipeline: deal.properties.pipeline,
+                      closeDate: deal.properties.closedate,
+                      created: deal.properties.createdate,
+                      type: deal.properties.dealtype,
+                      description: deal.properties.description
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'get_customer_tickets': {
+            const { customerName } = args as { customerName: string };
+            const tickets = await this.intelligenceService.getCustomerTickets(customerName);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    customer: customerName,
+                    ticketCount: tickets.length,
+                    tickets: tickets.map(ticket => ({
+                      id: ticket.id,
+                      subject: ticket.properties.subject,
+                      content: ticket.properties.content?.substring(0, 200),
+                      priority: ticket.properties.hs_ticket_priority,
+                      category: ticket.properties.hs_ticket_category,
+                      stage: ticket.properties.hs_pipeline_stage,
+                      created: ticket.properties.createdate,
+                      closed: ticket.properties.closed_date
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'get_customer_contacts': {
+            const { customerName } = args as { customerName: string };
+            const contacts = await this.intelligenceService.getCustomerContacts(customerName);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    customer: customerName,
+                    contactCount: contacts.length,
+                    contacts: contacts.map(contact => ({
+                      id: contact.id,
+                      name: [contact.properties.firstname, contact.properties.lastname]
+                        .filter(Boolean).join(' '),
+                      email: contact.properties.email,
+                      phone: contact.properties.phone,
+                      title: contact.properties.jobtitle,
+                      stage: contact.properties.lifecyclestage,
+                      created: contact.properties.createdate,
+                      lastModified: contact.properties.lastmodifieddate
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'get_customer_emails': {
+            const { customerName } = args as { customerName: string };
+            const emails = await this.intelligenceService.getCustomerEmails(customerName);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    customer: customerName,
+                    emailCount: emails.length,
+                    emails: emails.map(email => ({
+                      id: email.id,
+                      subject: email.properties.hs_email_subject,
+                      direction: email.properties.hs_email_direction,
+                      status: email.properties.hs_email_status,
+                      from: {
+                        email: email.properties.hs_email_from_email,
+                        name: [email.properties.hs_email_from_firstname, email.properties.hs_email_from_lastname]
+                          .filter(Boolean).join(' ')
+                      },
+                      to: {
+                        email: email.properties.hs_email_to_email,
+                        name: [email.properties.hs_email_to_firstname, email.properties.hs_email_to_lastname]
+                          .filter(Boolean).join(' ')
+                      },
+                      timestamp: email.properties.hs_timestamp,
+                      content: email.properties.hs_email_text?.substring(0, 500),
+                      created: email.properties.createdate
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'get_top_accounts': {
+            const { limit = 10 } = args as { limit?: number };
+            const topAccounts = await this.intelligenceService.getTopAccounts(limit);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    accountCount: topAccounts.length,
+                    totalRevenue: topAccounts.reduce((sum, account) => sum + (account.totalRevenue || 0), 0),
+                    accounts: topAccounts.map(account => ({
+                      company: {
+                        id: account.company?.id,
+                        name: account.company?.properties.name,
+                        domain: account.company?.properties.domain,
+                        industry: account.company?.properties.industry
+                      },
+                      metrics: {
+                        totalRevenue: account.totalRevenue,
+                        dealCount: account.dealCount,
+                        ticketCount: account.ticketCount,
+                        emailCount: account.emailCount || 0,
+                        contactCount: account.contacts?.length || 0,
+                        lastActivity: account.lastActivity
+                      }
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          default:
+            throw new McpError(
+              ErrorCode.MethodNotFound,
+              `Unknown tool: ${name}`
+            );
+        }
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+        console.error(`Error in tool ${name}:`, error);
+        
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                error: errorMessage,
+                tool: name,
+                arguments: args
+              }, null, 2),
+            },
+          ],
+        };
+      }
+    });
+  }
+
+  async run() {
+    const transport = new StdioServerTransport();
+    await this.server.connect(transport);
+    
+    console.error('HubSpot Intelligence MCP server running on stdio');
+  }
+}
+
+const server = new HubSpotIntelligenceMCPServer();
+server.run().catch(console.error);

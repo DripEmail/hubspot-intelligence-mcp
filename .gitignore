@@ -1,0 +1,15 @@
+node_modules/
+build/
+.env
+*.log
+.DS_Store
+
+# Files containing real credentials (not templates)
+get-tokens.js
+claude-desktop-config.json
+claude-desktop-config-final.json
+
+# Include example/template files (override above patterns)
+!*.example.*
+!claude-desktop-config.example.json
+!get-tokens.example.js

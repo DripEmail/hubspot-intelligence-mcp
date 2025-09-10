@@ -1,0 +1,51 @@
+{
+  "name": "hubspot-intelligence-mcp",
+  "version": "1.0.0",
+  "description": "HubSpot MCP server for executive customer intelligence - aggregates CRM data for natural language queries",
+  "main": "build/index.js",
+  "bin": {
+    "hubspot-intelligence-mcp": "build/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node src/index.ts",
+    "start": "node build/index.js",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "hubspot",
+    "mcp",
+    "customer-intelligence",
+    "crm",
+    "claude",
+    "ai",
+    "executive-dashboard"
+  ],
+  "author": "Your Company",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/hubspot-intelligence-mcp"
+  },
+  "files": [
+    "build/",
+    "README.md",
+    "LICENSE",
+    "package.json"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "axios": "^1.11.0",
+    "dotenv": "^16.4.5",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
