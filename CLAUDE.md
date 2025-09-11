@@ -157,3 +157,31 @@ Always run `npm run build` after making changes to TypeScript files in `src/`.
 - Rate limiting handled automatically by axios
 - All data validated with Zod schemas for type safety
 - Error handling includes automatic retry with token refresh
+
+### Email Data Architecture
+
+**Key insight**: HubSpot's email APIs have different date coverage limitations.
+
+**API Date Limitations**:
+- **Association API** (`getCompanyEmails`): Returns emails from ~2016-2023 (older emails)
+- **Search API** (`searchCompanyEmails`): Returns emails from 2024+ (recent emails) 
+- **Global Recent API** (`getRecentEmails`): Returns recent emails but without company associations
+
+**Solution implemented**: 
+- Use both `getCompanyEmails()` (association API) and `searchCompanyEmails()` (search API)
+- Combine and deduplicate results for comprehensive email coverage across all date ranges
+- Let Claude Desktop handle email context analysis - MCP server just returns clean data
+
+**Design principle**: Keep MCP server simple - just return all company data, avoid complex filtering/matching logic.
+
+**❌ Anti-patterns to avoid**:
+- **Don't match emails by contact addresses** - leads to false positives and missed emails due to domain variations (e.g., `levels.com` vs `levelshealth.com`)
+- **Don't implement complex email filtering in MCP server** - let the AI app handle context analysis
+- **Don't try to fetch all recent emails and filter them** - inefficient and unreliable
+- **Don't add special handling for specific domains** (like `drip.com`) - breaks the clean data layer principle
+
+**✅ Correct approach**:
+- Use HubSpot's native APIs to get company-associated data
+- Combine multiple data sources when needed (association + search APIs)
+- Return clean, deduplicated data for the requested company only
+- Let Claude Desktop analyze email context and relationships
