@@ -208,7 +208,13 @@ export class HubSpotClient {
                      'hs_email_to_lastname', 'hubspot_owner_id', 'createdate', 'hs_object_id']
       });
       
-      return emailsResponse.data.results || [];
+      // Sort emails by timestamp (newest first)
+      const emails = emailsResponse.data.results || [];
+      return emails.sort((a: any, b: any) => {
+        const aTime = new Date(a.properties?.hs_timestamp || 0).getTime();
+        const bTime = new Date(b.properties?.hs_timestamp || 0).getTime();
+        return bTime - aTime;
+      });
     } catch (error) {
       console.error('Error getting company emails:', error);
       throw error;
@@ -217,12 +223,30 @@ export class HubSpotClient {
 
   async getRecentEmails(limit: number = 20): Promise<HubSpotEmail[]> {
     try {
-      const response = await this.client.get('/crm/v3/objects/emails', {
-        params: {
-          limit,
-          properties: 'hs_timestamp,hs_email_direction,hs_email_subject,hs_email_text,hs_email_html,hs_email_status,hs_email_from_email,hs_email_from_firstname,hs_email_from_lastname,hs_email_to_email,hs_email_to_firstname,hs_email_to_lastname,hubspot_owner_id,createdate,hs_object_id',
-          sorts: 'hs_timestamp'
-        }
+      // Use search API to get recent emails from 2024
+      const response = await this.client.post('/crm/v3/objects/emails/search', {
+        filterGroups: [
+          {
+            filters: [
+              {
+                propertyName: 'hs_timestamp',
+                operator: 'GTE',
+                value: '2024-01-01T00:00:00.000Z'
+              }
+            ]
+          }
+        ],
+        sorts: [
+          {
+            propertyName: 'hs_timestamp',
+            direction: 'DESCENDING'
+          }
+        ],
+        properties: ['hs_timestamp', 'hs_email_direction', 'hs_email_subject', 'hs_email_text', 
+                     'hs_email_html', 'hs_email_status', 'hs_email_from_email', 'hs_email_from_firstname',
+                     'hs_email_from_lastname', 'hs_email_to_email', 'hs_email_to_firstname', 
+                     'hs_email_to_lastname', 'hubspot_owner_id', 'createdate', 'hs_object_id'],
+        limit
       });
       return response.data.results || [];
     } catch (error) {

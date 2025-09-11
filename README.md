@@ -45,10 +45,15 @@ Transform natural language questions into comprehensive customer intelligence:
    npm install
    ```
 
-3. **Set up OAuth credentials:**
+3. **Deploy the included OAuth app:**
    ```bash
+   cd hubspot-oauth-app
+   ./deploy.sh
+   cd ..
+   
+   # Copy client ID/secret from HubSpot to .env:
    cp .env.example .env
-   # Edit .env with your HubSpot OAuth app credentials
+   # Edit .env with your deployed app's credentials
    
    # Get OAuth tokens:
    cp get-tokens.example.js get-tokens.js
@@ -116,13 +121,33 @@ Claude Desktop ←→ MCP Protocol ←→ HubSpot Intelligence Server ←→ OAu
 
 ## 🔐 Security & OAuth Setup
 
-### Prerequisites
-- **HubSpot OAuth App** with required scopes:
-  - `crm.objects.companies.read`
-  - `crm.objects.contacts.read` 
-  - `crm.objects.deals.read`
-  - `tickets`
-  - `sales-email-read`
+### Included OAuth App
+This repository includes a **complete HubSpot OAuth app** in the `hubspot-oauth-app/` directory that's pre-configured with all required scopes. No need to create your own app!
+
+**Quick Deploy the OAuth App:**
+```bash
+cd hubspot-oauth-app
+./deploy.sh
+```
+
+For detailed deployment instructions, see [`hubspot-oauth-app/DEPLOY.md`](hubspot-oauth-app/DEPLOY.md).
+
+### Required Scopes (Pre-configured)
+- `oauth` - OAuth authentication
+- `crm.objects.companies.read` - Company data
+- `crm.objects.contacts.read` - Contact information
+- `crm.objects.deals.read` - Sales pipeline data
+- `tickets` - Support ticket access
+- `sales-email-read` - **Email communications** (critical for complete customer intelligence)
+- `conversations.read` - Chat/conversation history
+- `crm.objects.users.read` - User information
+- `crm.objects.owners.read` - Owner/assignee data
+
+### OAuth App Features
+- ✅ **Marketplace ready** - Configured for HubSpot App Marketplace distribution
+- ✅ **All scopes included** - No "permission denied" errors on customer data
+- ✅ **Professional setup** - Real support contacts and documentation URLs
+- ✅ **One-click deploy** - Simple script-based deployment
 
 ### Token Management
 - **Automatic token refresh** using refresh tokens
@@ -147,7 +172,12 @@ Claude Desktop ←→ MCP Protocol ←→ HubSpot Intelligence Server ←→ OAu
 
 ## 📋 Files Overview
 
-- **`src/`** - TypeScript source code
+- **`src/`** - TypeScript source code for the MCP server
+- **`hubspot-oauth-app/`** - **Complete HubSpot OAuth app** with deployment scripts
+  - `app-hsmeta.json` - OAuth app configuration with all required scopes
+  - `hsproject.json` - HubSpot project configuration
+  - `deploy.sh` - One-click OAuth app deployment script
+  - `DEPLOY.md` - OAuth app deployment documentation
 - **`setup-for-ceo.sh`** - One-click setup script for executives
 - **`get-tokens.example.js`** - OAuth token acquisition script template
 - **`claude-desktop-config.example.json`** - Claude Desktop configuration template

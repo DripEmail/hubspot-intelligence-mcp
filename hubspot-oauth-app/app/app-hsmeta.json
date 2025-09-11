@@ -1,0 +1,41 @@
+{
+  "uid": "app-CustomerIntelligenceMCP",
+  "type": "app",
+  "config": {
+    "description": "A HubSpot OAuth application for customer intelligence platform enabling email access and CRM data integration.",
+    "name": "Customer Intelligence MCP",
+    "distribution": "marketplace",
+    "auth": {
+      "type": "oauth",
+      "redirectUrls": [
+        "http://localhost:3000/oauth-callback"
+      ],
+      "requiredScopes": [
+        "oauth",
+        "crm.objects.contacts.read",
+        "crm.objects.companies.read",
+        "crm.objects.deals.read",
+        "tickets",
+        "sales-email-read",
+        "conversations.read",
+        "crm.objects.users.read",
+        "crm.objects.owners.read"
+      ],
+      "optionalScopes": [],
+      "conditionallyRequiredScopes": []
+    },
+    "permittedUrls": {
+      "fetch": [
+        "https://api.hubapi.com"
+      ],
+      "iframe": [],
+      "img": []
+    },
+    "support": {
+      "supportEmail": "support@dripcampaigns.com",
+      "documentationUrl": "https://github.com/DripEmail/hubspot-intelligence-mcp",
+      "supportUrl": "https://github.com/DripEmail/hubspot-intelligence-mcp/issues",
+      "supportPhone": "+18005555555"
+    }
+  }
+}
