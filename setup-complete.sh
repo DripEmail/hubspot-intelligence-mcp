@@ -19,14 +19,24 @@ echo "=================================================="
 echo -e "${NC}"
 
 echo -e "${BLUE}This will:${NC}"
-echo -e "${BLUE}1. Deploy your HubSpot OAuth app${NC}"
-echo -e "${BLUE}2. Extract and save OAuth credentials${NC}"  
-echo -e "${BLUE}3. Get access tokens via browser OAuth flow${NC}"
-echo -e "${BLUE}4. Build the MCP server${NC}"
-echo -e "${BLUE}5. Configure Claude Desktop${NC}"
+echo -e "${BLUE}1. Install dependencies${NC}"  
+echo -e "${BLUE}2. Get OAuth tokens via browser${NC}"
+echo -e "${BLUE}3. Build the MCP server${NC}"
+echo -e "${BLUE}4. Configure Claude Desktop${NC}"
 echo
 
-read -p "$(echo -e ${YELLOW}Continue with complete setup? [y/N]: ${NC})" -n 1 -r
+# Check if .env exists and has OAuth credentials
+if [ ! -f ".env" ] || grep -q "your_client_id_here" .env 2>/dev/null; then
+    echo -e "${RED}❌ OAuth app credentials not found${NC}"
+    echo -e "${YELLOW}📋 You need to set up OAuth credentials first:${NC}"
+    echo -e "   1. Run ${BLUE}./setup-oauth.sh${NC} to deploy OAuth app"
+    echo -e "   2. Or manually update .env with CLIENT_ID and CLIENT_SECRET"
+    echo -e "   3. Then run this script again"
+    echo
+    exit 1
+fi
+
+read -p "$(echo -e ${YELLOW}Continue with setup? [y/N]: ${NC})" -n 1 -r
 echo
 if [[ ! $REPLY =~ ^[Yy]$ ]]; then
     echo -e "${YELLOW}Setup cancelled.${NC}"
@@ -36,42 +46,8 @@ fi
 echo -e "${BLUE}📦 Installing dependencies...${NC}"
 npm install
 
-echo -e "${BLUE}🔑 Setting up OAuth integration...${NC}"
-./setup-oauth.sh
-
-# Check if .env has real credentials now
-if grep -q "your_client_id_here" .env 2>/dev/null; then
-    echo -e "${RED}❌ OAuth setup incomplete - credentials not updated${NC}"
-    echo -e "${YELLOW}Please check the OAuth app deployment and manually update .env${NC}"
-    exit 1
-fi
-
-# Wait for user to complete OAuth flow if get-tokens.js is still running
-echo -e "${YELLOW}⏳ Waiting for OAuth token flow to complete...${NC}"
-echo -e "${YELLOW}   (Check your browser for authorization)${NC}"
-
-# Wait up to 120 seconds for tokens to appear
-TIMEOUT=120
-COUNTER=0
-while [ $COUNTER -lt $TIMEOUT ]; do
-    if grep -q "CLyL\|CL[a-zA-Z0-9]" .env 2>/dev/null; then
-        echo -e "${GREEN}✅ OAuth tokens detected in .env file!${NC}"
-        break
-    fi
-    
-    sleep 2
-    COUNTER=$((COUNTER + 2))
-    
-    if [ $((COUNTER % 20)) -eq 0 ]; then
-        echo -e "${YELLOW}   Still waiting for tokens... (${COUNTER}s elapsed)${NC}"
-    fi
-done
-
-if [ $COUNTER -ge $TIMEOUT ]; then
-    echo -e "${RED}⏰ Timeout waiting for OAuth tokens${NC}"
-    echo -e "${YELLOW}Please complete the OAuth flow and run ./configure-claude.sh manually${NC}"
-    exit 1
-fi
+echo -e "${BLUE}🔑 Getting OAuth tokens...${NC}"
+node get-tokens.js
 
 echo -e "${BLUE}🔧 Configuring Claude Desktop...${NC}"
 ./configure-claude.sh
@@ -81,8 +57,7 @@ echo "🎉 Complete Setup Finished!"
 echo "========================="
 echo -e "${NC}"
 
-echo -e "${GREEN}✅ HubSpot OAuth app deployed${NC}"
-echo -e "${GREEN}✅ OAuth credentials configured${NC}"
+echo -e "${GREEN}✅ Dependencies installed${NC}"
 echo -e "${GREEN}✅ Access tokens obtained${NC}"
 echo -e "${GREEN}✅ MCP server built${NC}"
 echo -e "${GREEN}✅ Claude Desktop configured${NC}"
