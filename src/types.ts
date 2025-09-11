@@ -102,12 +102,44 @@ export interface HubSpotEmail {
   };
 }
 
+export interface HubSpotCustomObject {
+  id: string;
+  properties: {
+    [key: string]: string | undefined;
+    createdate?: string;
+    lastmodifieddate?: string;
+    hs_object_id?: string;
+  };
+  associations?: {
+    [objectType: string]: { results: Array<{ id: string }> };
+  };
+}
+
+export interface HubSpotObjectSchema {
+  id: string;
+  name: string;
+  labels: {
+    singular: string;
+    plural: string;
+  };
+  fullyQualifiedName: string;
+  objectTypeId: string;
+  properties: Array<{
+    name: string;
+    label: string;
+    type: string;
+    fieldType: string;
+    options?: Array<{ label: string; value: string }>;
+  }>;
+}
+
 export interface CustomerIntelligence {
   company?: HubSpotCompany;
   contacts?: HubSpotContact[];
   deals?: HubSpotDeal[];
   tickets?: HubSpotTicket[];
   emails?: HubSpotEmail[];
+  customObjects?: { [objectType: string]: HubSpotCustomObject[] };
   totalRevenue?: number;
   dealCount?: number;
   ticketCount?: number;

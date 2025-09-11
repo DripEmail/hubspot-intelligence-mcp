@@ -181,6 +181,70 @@ class HubSpotIntelligenceMCPServer {
               },
             },
           },
+          {
+            name: 'get_custom_object_schemas',
+            description: 'Get available custom object schemas in HubSpot (useful for discovering Drip Accounts, Drip Subscriptions, etc.)',
+            inputSchema: {
+              type: 'object',
+              properties: {},
+            },
+          },
+          {
+            name: 'search_custom_objects',
+            description: 'Search custom objects by type and optional query',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                objectTypeId: {
+                  type: 'string',
+                  description: 'Custom object type ID (e.g., "2-123456" for Drip Accounts)',
+                },
+                query: {
+                  type: 'string',
+                  description: 'Optional search query to filter results',
+                },
+                properties: {
+                  type: 'array',
+                  items: { type: 'string' },
+                  description: 'Optional list of properties to retrieve',
+                },
+                limit: {
+                  type: 'number',
+                  description: 'Number of records to return (default: 50)',
+                  default: 50,
+                },
+              },
+              required: ['objectTypeId'],
+            },
+          },
+          {
+            name: 'get_drip_accounts',
+            description: 'Get Drip Accounts associated with a specific customer',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                customerName: {
+                  type: 'string',
+                  description: 'Name of the customer/company',
+                },
+              },
+              required: ['customerName'],
+            },
+          },
+          {
+            name: 'get_drip_subscriptions',
+            description: 'Get Drip Subscriptions associated with a specific customer',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                customerName: {
+                  type: 'string',
+                  description: 'Name of the customer/company',
+                },
+              },
+              required: ['customerName'],
+            },
+          },
         ],
       };
     });
@@ -482,6 +546,103 @@ class HubSpotIntelligenceMCPServer {
                         contactCount: account.contacts?.length || 0,
                         lastActivity: account.lastActivity
                       }
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'get_custom_object_schemas': {
+            const schemas = await this.intelligenceService.getCustomObjectSchemas();
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    schemaCount: schemas.length,
+                    schemas: schemas.map(schema => ({
+                      id: schema.id,
+                      name: schema.name,
+                      objectTypeId: schema.objectTypeId,
+                      labels: schema.labels,
+                      fullyQualifiedName: schema.fullyQualifiedName,
+                      properties: schema.properties?.map(prop => ({
+                        name: prop.name,
+                        label: prop.label,
+                        type: prop.type,
+                        fieldType: prop.fieldType
+                      }))
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'search_custom_objects': {
+            const { objectTypeId, query, properties, limit = 50 } = args as { 
+              objectTypeId: string; 
+              query?: string; 
+              properties?: string[]; 
+              limit?: number 
+            };
+            const objects = await this.intelligenceService.searchCustomObjects(objectTypeId, query, properties, limit);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    objectTypeId,
+                    query: query || 'all',
+                    count: objects.length,
+                    objects: objects.map(obj => ({
+                      id: obj.id,
+                      properties: obj.properties
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'get_drip_accounts': {
+            const { customerName } = args as { customerName: string };
+            const dripAccounts = await this.intelligenceService.getDripAccountsForCustomer(customerName);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    customer: customerName,
+                    dripAccountCount: dripAccounts.length,
+                    dripAccounts: dripAccounts.map(account => ({
+                      id: account.id,
+                      properties: account.properties
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'get_drip_subscriptions': {
+            const { customerName } = args as { customerName: string };
+            const dripSubscriptions = await this.intelligenceService.getDripSubscriptionsForCustomer(customerName);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    customer: customerName,
+                    dripSubscriptionCount: dripSubscriptions.length,
+                    dripSubscriptions: dripSubscriptions.map(subscription => ({
+                      id: subscription.id,
+                      properties: subscription.properties
                     }))
                   }, null, 2),
                 },

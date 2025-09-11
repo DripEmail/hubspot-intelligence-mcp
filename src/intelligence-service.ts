@@ -1,5 +1,5 @@
 import { HubSpotClient } from './hubspot-client.js';
-import { CustomerIntelligence, HubSpotCompany, HubSpotContact, HubSpotDeal, HubSpotTicket, HubSpotEmail } from './types.js';
+import { CustomerIntelligence, HubSpotCompany, HubSpotContact, HubSpotDeal, HubSpotTicket, HubSpotEmail, HubSpotCustomObject, HubSpotObjectSchema } from './types.js';
 
 export class IntelligenceService {
   constructor(private hubspotClient: HubSpotClient) {}
@@ -39,7 +39,7 @@ export class IntelligenceService {
         return bTime - aTime;
       });
 
-      console.log(`RESULT: Combined ${emails.length} total emails, newest: ${emails[0]?.properties?.hs_timestamp}`);
+      // Debug: Combined ${emails.length} total emails, newest: ${emails[0]?.properties?.hs_timestamp}
 
       const totalRevenue = this.calculateTotalRevenue(deals);
       const lastActivity = this.getLastActivityDate(contacts, deals, tickets, emails);
@@ -242,6 +242,79 @@ export class IntelligenceService {
     }, 0);
   }
 
+
+  // Custom Objects methods
+
+  async getCustomObjectSchemas(): Promise<HubSpotObjectSchema[]> {
+    try {
+      return await this.hubspotClient.getCustomObjectSchemas();
+    } catch (error) {
+      console.error('Error getting custom object schemas:', error);
+      throw error;
+    }
+  }
+
+  async searchCustomObjects(objectTypeId: string, query?: string, properties?: string[], limit: number = 50): Promise<HubSpotCustomObject[]> {
+    try {
+      return await this.hubspotClient.searchCustomObjects(objectTypeId, query, properties, limit);
+    } catch (error) {
+      console.error(`Error searching custom objects for type ${objectTypeId}:`, error);
+      throw error;
+    }
+  }
+
+  async getCustomObjectsByCustomer(customerName: string, objectTypeId: string, properties?: string[]): Promise<HubSpotCustomObject[]> {
+    try {
+      const companies = await this.hubspotClient.searchCompanies(customerName, 1);
+      
+      if (!companies.length) {
+        throw new Error(`No company found with name: ${customerName}`);
+      }
+
+      return await this.hubspotClient.getCustomObjectsByCompany(objectTypeId, companies[0].id, properties);
+    } catch (error) {
+      console.error(`Error getting custom objects of type ${objectTypeId} for customer ${customerName}:`, error);
+      throw error;
+    }
+  }
+
+  async getDripAccountsForCustomer(customerName: string): Promise<HubSpotCustomObject[]> {
+    try {
+      const schemas = await this.hubspotClient.getCustomObjectSchemas();
+      const dripAccountSchema = schemas.find(schema => 
+        schema.name.toLowerCase().includes('drip') && 
+        schema.name.toLowerCase().includes('account')
+      );
+
+      if (!dripAccountSchema) {
+        throw new Error('Drip Accounts custom object schema not found');
+      }
+
+      return await this.getCustomObjectsByCustomer(customerName, dripAccountSchema.objectTypeId);
+    } catch (error) {
+      console.error(`Error getting Drip Accounts for customer ${customerName}:`, error);
+      throw error;
+    }
+  }
+
+  async getDripSubscriptionsForCustomer(customerName: string): Promise<HubSpotCustomObject[]> {
+    try {
+      const schemas = await this.hubspotClient.getCustomObjectSchemas();
+      const dripSubscriptionSchema = schemas.find(schema => 
+        schema.name.toLowerCase().includes('drip') && 
+        schema.name.toLowerCase().includes('subscription')
+      );
+
+      if (!dripSubscriptionSchema) {
+        throw new Error('Drip Subscriptions custom object schema not found');
+      }
+
+      return await this.getCustomObjectsByCustomer(customerName, dripSubscriptionSchema.objectTypeId);
+    } catch (error) {
+      console.error(`Error getting Drip Subscriptions for customer ${customerName}:`, error);
+      throw error;
+    }
+  }
 
   private getLastActivityDate(contacts: HubSpotContact[], deals: HubSpotDeal[], tickets: HubSpotTicket[], emails?: HubSpotEmail[]): string {
     const dates: string[] = [];

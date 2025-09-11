@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
-import { HubSpotContact, HubSpotCompany, HubSpotDeal, HubSpotTicket, HubSpotEmail } from './types.js';
+import { HubSpotContact, HubSpotCompany, HubSpotDeal, HubSpotTicket, HubSpotEmail, HubSpotCustomObject, HubSpotObjectSchema } from './types.js';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -358,6 +358,111 @@ export class HubSpotClient {
     } catch (error) {
       console.error(`Error searching emails for company ${companyId}:`, error);
       return []; // Return empty array if search fails
+    }
+  }
+
+  // Custom Objects API methods
+
+  async getCustomObjectSchemas(): Promise<HubSpotObjectSchema[]> {
+    try {
+      const response = await this.client.get('/crm/v3/schemas');
+      return response.data.results || [];
+    } catch (error) {
+      console.error('Error getting custom object schemas:', error);
+      throw error;
+    }
+  }
+
+  async getCustomObjectSchema(objectTypeId: string): Promise<HubSpotObjectSchema> {
+    try {
+      const response = await this.client.get(`/crm/v3/schemas/${objectTypeId}`);
+      return response.data;
+    } catch (error) {
+      console.error(`Error getting custom object schema for ${objectTypeId}:`, error);
+      throw error;
+    }
+  }
+
+  async searchCustomObjects(objectTypeId: string, query?: string, properties?: string[], limit: number = 50): Promise<HubSpotCustomObject[]> {
+    try {
+      const searchBody: any = {
+        limit,
+        properties: properties || [],
+      };
+
+      // Add query filter if provided
+      if (query) {
+        searchBody.query = query;
+      }
+
+      const response = await this.client.post(`/crm/v3/objects/${objectTypeId}/search`, searchBody);
+      return response.data.results || [];
+    } catch (error) {
+      console.error(`Error searching custom objects for type ${objectTypeId}:`, error);
+      throw error;
+    }
+  }
+
+  async getCustomObject(objectTypeId: string, recordId: string, properties?: string[]): Promise<HubSpotCustomObject> {
+    try {
+      const params: any = {};
+      if (properties?.length) {
+        params.properties = properties.join(',');
+      }
+
+      const response = await this.client.get(`/crm/v3/objects/${objectTypeId}/${recordId}`, { params });
+      return response.data;
+    } catch (error) {
+      console.error(`Error getting custom object ${recordId} of type ${objectTypeId}:`, error);
+      throw error;
+    }
+  }
+
+  async getCustomObjectsByCompany(objectTypeId: string, companyId: string, properties?: string[], limit: number = 50): Promise<HubSpotCustomObject[]> {
+    try {
+      // First get associations between company and custom objects
+      const associationsResponse = await this.client.get(`/crm/v4/objects/companies/${companyId}/associations/${objectTypeId}`, {
+        params: { limit }
+      });
+
+      if (!associationsResponse.data.results?.length) return [];
+
+      // Get the actual custom object records
+      const objectIds = associationsResponse.data.results.map((item: any) => item.toObjectId);
+      const batchResponse = await this.client.post(`/crm/v3/objects/${objectTypeId}/batch/read`, {
+        inputs: objectIds.map((id: string) => ({ id })),
+        properties: properties || []
+      });
+
+      return batchResponse.data.results || [];
+    } catch (error) {
+      console.error(`Error getting custom objects of type ${objectTypeId} for company ${companyId}:`, error);
+      return []; // Return empty array if no associations found
+    }
+  }
+
+  async searchCustomObjectsByProperty(objectTypeId: string, propertyName: string, value: string, properties?: string[], limit: number = 50): Promise<HubSpotCustomObject[]> {
+    try {
+      const response = await this.client.post(`/crm/v3/objects/${objectTypeId}/search`, {
+        filterGroups: [
+          {
+            filters: [
+              {
+                propertyName,
+                operator: 'EQ',
+                value
+              }
+            ]
+          }
+        ],
+        properties: properties || [],
+        limit
+      });
+
+      return response.data.results || [];
+    } catch (error) {
+      console.error(`Error searching custom objects by property ${propertyName}=${value}:`, error);
+      return [];
     }
   }
 }

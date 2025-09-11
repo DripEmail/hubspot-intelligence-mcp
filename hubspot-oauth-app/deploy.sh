@@ -18,8 +18,8 @@ fi
 echo "✅ HubSpot CLI found"
 
 # Check if we're in the right directory
-if [ ! -f "app-hsmeta.json" ]; then
-    echo "❌ app-hsmeta.json not found. Make sure you're in the hubspot-app directory."
+if [ ! -f "app/app-hsmeta.json" ]; then
+    echo "❌ app/app-hsmeta.json not found. Make sure you're in the hubspot-oauth-app directory."
     exit 1
 fi
 
@@ -29,7 +29,7 @@ echo "📁 Deploying from: $APP_DIR"
 
 # Deploy the app
 echo "🔨 Uploading HubSpot app..."
-hs project upload --account=production
+hs project upload
 
 echo ""
 echo "✅ HubSpot OAuth app deployed successfully!"

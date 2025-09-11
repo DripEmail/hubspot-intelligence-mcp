@@ -141,8 +141,14 @@ node build/index.js  # Should refresh automatically
 - `src/index.ts` - Main MCP server with dotenv path resolution
 - `src/hubspot-client.ts` - API client with auto-refresh and .env persistence  
 - `get-tokens.js` - OAuth flow with environment variable support
+- `hubspot-oauth-app/app/app-hsmeta.json` - HubSpot app config with OAuth scopes
 - `.env.example` - Template for environment variables
 - `claude-desktop-config.example.json` - Template for Claude Desktop config
+
+**⚠️ OAuth Scopes Sync:** The scopes in `get-tokens.js` and `hubspot-oauth-app/app/app-hsmeta.json` must stay in sync. When adding new scopes:
+1. Update both files
+2. Deploy the app: `cd hubspot-oauth-app && ./deploy.sh`  
+3. Get fresh tokens: `node get-tokens.js`
 
 ### Security Notes
 

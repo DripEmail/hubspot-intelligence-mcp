@@ -11,6 +11,8 @@
         "http://localhost:3000/oauth-callback"
       ],
       "requiredScopes": [
+        "_comment": "⚠️  IMPORTANT: Keep these scopes in sync with ../../get-tokens.js",
+        "_comment2": "If you add/remove scopes here, update get-tokens.js and get fresh tokens!",
         "oauth",
         "crm.objects.contacts.read",
         "crm.objects.companies.read",
@@ -19,7 +21,9 @@
         "sales-email-read",
         "conversations.read",
         "crm.objects.users.read",
-        "crm.objects.owners.read"
+        "crm.objects.owners.read",
+        "crm.schemas.custom.read",
+        "crm.objects.custom.read"
       ],
       "optionalScopes": [],
       "conditionallyRequiredScopes": []
