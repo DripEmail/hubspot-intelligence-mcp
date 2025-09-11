@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "hubspot-intelligence": {
-      "command": "node",
-      "args": ["/absolute/path/to/hubspot-intelligence-mcp/build/index.js"],
-      "cwd": "/absolute/path/to/hubspot-intelligence-mcp"
-    }
-  }
-}

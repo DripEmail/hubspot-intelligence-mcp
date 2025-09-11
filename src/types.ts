@@ -302,30 +302,40 @@ export interface ExecutiveSummary {
   };
 }
 
-// Customer Identification Types
+// Entity Consolidation Types
 
-export interface CustomerMatch {
+export interface RelatedEntity {
   company_id: string;
   company_name: string;
   domain?: string;
-  primary_subscription?: {
-    subscription_id: string;
-    mrr_usd: number;
-    plan: string;
-    status: string;
-  };
-  total_subscriptions: number;
-  active_subscriptions: number;
   total_active_mrr: number;
-  business_summary: string;
-  match_confidence: 'exact' | 'high' | 'medium' | 'low';
+  total_subscriptions: number;
+  relationship_type: 'subsidiary' | 'domain_variant' | 'name_variant' | 'contact_overlap';
+  relationship_strength: number; // 0-1 confidence score
 }
 
-export interface CustomerIdentificationResponse {
-  query: string;
-  total_matches: number;
-  companies: CustomerMatch[];
+export interface ConsolidatedCustomer {
+  // Primary entity (highest business value)
+  primary_company: HubSpotCompany;
+  selection_confidence: 'high' | 'medium' | 'low';
+  selection_reasoning: string;
+  
+  // Related entities for context
+  related_entities: RelatedEntity[];
+  
+  // Consolidated metrics across all entities
+  consolidated_metrics: {
+    total_active_mrr: number;
+    total_subscriptions: number;
+    active_subscriptions: number;
+    total_companies: number;
+  };
+  
+  // Show alternatives only if confidence is low
   disambiguation_needed: boolean;
-  recommendation?: string;
-  search_method: 'company_name' | 'domain' | 'subscription_search';
+  alternative_matches?: Array<{
+    company: HubSpotCompany;
+    mrr: number;
+    reason: string;
+  }>;
 }

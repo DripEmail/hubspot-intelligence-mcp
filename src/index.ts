@@ -70,20 +70,6 @@ class HubSpotIntelligenceMCPServer {
       return {
         tools: [
           {
-            name: 'identify_customer',
-            description: '🔍 STEP 1: ALWAYS use this function FIRST when a user mentions a customer by name, domain, or identifier. Searches across companies and Drip subscriptions to find potential matches with business value context. Returns a summary of matches for user confirmation before generating detailed reports. DO NOT use other customer analysis tools without first using this function.',
-            inputSchema: {
-              type: 'object',
-              properties: {
-                customer_query: {
-                  type: 'string',
-                  description: 'Customer name, domain, or identifier mentioned by user (e.g., "Levels Health", "acme.com", "12345")',
-                },
-              },
-              required: ['customer_query'],
-            },
-          },
-          {
             name: 'search_customers',
             description: 'Search for companies and contacts in HubSpot by name or keyword',
             inputSchema: {
@@ -261,7 +247,7 @@ class HubSpotIntelligenceMCPServer {
           },
           {
             name: 'get_customer_executive_summary',
-            description: '📊 STEP 2: Generate comprehensive executive summary ONLY after customer identity is confirmed via identify_customer function. Accepts confirmed company ID, subscription ID, or company name. Automatically includes complete Drip subscription portfolio analysis and selects primary subscription based on business value.',
+            description: '📊 Generate comprehensive executive summary with intelligent entity consolidation and automatic primary company selection. Searches across all related companies and subscriptions to provide complete business analysis. Automatically consolidates related entities (domain variations, subsidiaries, etc.) and prioritizes by active subscription revenue. Includes complete Drip subscription portfolio analysis.',
             inputSchema: {
               type: 'object',
               properties: {
@@ -312,20 +298,6 @@ class HubSpotIntelligenceMCPServer {
 
       try {
         switch (name) {
-          case 'identify_customer': {
-            const { customer_query } = args as { customer_query: string };
-            const identification = await this.intelligenceService.identifyCustomer(customer_query);
-            
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify(identification, null, 2),
-                },
-              ],
-            };
-          }
-
           case 'search_customers': {
             const { query } = args as { query: string };
             const results = await this.intelligenceService.searchCustomers(query);

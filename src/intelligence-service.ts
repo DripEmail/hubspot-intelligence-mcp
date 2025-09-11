@@ -1,18 +1,14 @@
 import { HubSpotClient } from './hubspot-client.js';
-import { CustomerIntelligence, HubSpotCompany, HubSpotContact, HubSpotDeal, HubSpotTicket, HubSpotEmail, HubSpotCustomObject, HubSpotObjectSchema, ExecutiveSummary, ExecutiveSummaryOptions, CompanyScore, SubscriptionPortfolio, SubscriptionMetrics, DealsMetrics, SupportMetrics, CommunicationMetrics, StrategicAssessment, CustomerIdentificationResponse, CustomerMatch } from './types.js';
+import { CustomerIntelligence, HubSpotCompany, HubSpotContact, HubSpotDeal, HubSpotTicket, HubSpotEmail, HubSpotCustomObject, HubSpotObjectSchema, ExecutiveSummary, ExecutiveSummaryOptions, CompanyScore, SubscriptionPortfolio, SubscriptionMetrics, DealsMetrics, SupportMetrics, CommunicationMetrics, StrategicAssessment, ConsolidatedCustomer, RelatedEntity } from './types.js';
 
 export class IntelligenceService {
   constructor(private hubspotClient: HubSpotClient) {}
 
   async getCustomerOverview(customerName: string): Promise<CustomerIntelligence> {
     try {
-      const companies = await this.hubspotClient.searchCompanies(customerName, 1);
-      
-      if (!companies.length) {
-        throw new Error(`No company found with name: ${customerName}`);
-      }
-
-      const company = companies[0];
+      // Use entity consolidation for consistent primary company selection
+      const consolidatedCustomer = await this.consolidateCustomerEntities(customerName);
+      const company = consolidatedCustomer.primary_company;
       const companyId = company.id;
 
       const [contacts, deals, tickets, associatedEmails] = await Promise.all([
@@ -25,9 +21,6 @@ export class IntelligenceService {
       // Try to get recent emails associated with this company using search API
       const recentCompanyEmails = await this.hubspotClient.searchCompanyEmails(companyId);
       
-      // Company: ${company.properties.name}
-      // Found ${associatedEmails.length} old associated emails, ${recentCompanyEmails.length} from search API
-
       // Combine and deduplicate emails
       const emailMap = new Map<string, any>();
       associatedEmails.forEach(email => emailMap.set(email.id, email));
@@ -39,9 +32,8 @@ export class IntelligenceService {
         return bTime - aTime;
       });
 
-      // Debug: Combined ${emails.length} total emails, newest: ${emails[0]?.properties?.hs_timestamp}
-
-      const totalRevenue = this.calculateTotalRevenue(deals);
+      // Use consolidated revenue from all related entities
+      const totalRevenue = consolidatedCustomer.consolidated_metrics.total_active_mrr * 12 + this.calculateTotalRevenue(deals);
       const lastActivity = this.getLastActivityDate(contacts, deals, tickets, emails);
 
       return {
@@ -78,13 +70,11 @@ export class IntelligenceService {
 
   async getCustomerDeals(customerName: string): Promise<HubSpotDeal[]> {
     try {
-      const companies = await this.hubspotClient.searchCompanies(customerName, 1);
-      
-      if (!companies.length) {
-        throw new Error(`No company found with name: ${customerName}`);
-      }
+      // Use entity consolidation for consistent primary company selection
+      const consolidatedCustomer = await this.consolidateCustomerEntities(customerName);
+      const company = consolidatedCustomer.primary_company;
 
-      return await this.hubspotClient.getCompanyDeals(companies[0].id);
+      return await this.hubspotClient.getCompanyDeals(company.id);
     } catch (error) {
       console.error('Error getting customer deals:', error);
       throw error;
@@ -93,13 +83,11 @@ export class IntelligenceService {
 
   async getCustomerTickets(customerName: string): Promise<HubSpotTicket[]> {
     try {
-      const companies = await this.hubspotClient.searchCompanies(customerName, 1);
-      
-      if (!companies.length) {
-        throw new Error(`No company found with name: ${customerName}`);
-      }
+      // Use entity consolidation for consistent primary company selection
+      const consolidatedCustomer = await this.consolidateCustomerEntities(customerName);
+      const company = consolidatedCustomer.primary_company;
 
-      return await this.hubspotClient.getCompanyTickets(companies[0].id);
+      return await this.hubspotClient.getCompanyTickets(company.id);
     } catch (error) {
       console.error('Error getting customer tickets:', error);
       throw error;
@@ -108,13 +96,11 @@ export class IntelligenceService {
 
   async getCustomerContacts(customerName: string): Promise<HubSpotContact[]> {
     try {
-      const companies = await this.hubspotClient.searchCompanies(customerName, 1);
-      
-      if (!companies.length) {
-        throw new Error(`No company found with name: ${customerName}`);
-      }
+      // Use entity consolidation for consistent primary company selection
+      const consolidatedCustomer = await this.consolidateCustomerEntities(customerName);
+      const company = consolidatedCustomer.primary_company;
 
-      return await this.hubspotClient.getCompanyContacts(companies[0].id);
+      return await this.hubspotClient.getCompanyContacts(company.id);
     } catch (error) {
       console.error('Error getting customer contacts:', error);
       throw error;
@@ -123,13 +109,9 @@ export class IntelligenceService {
 
   async getCustomerEmails(customerName: string): Promise<HubSpotEmail[]> {
     try {
-      const companies = await this.hubspotClient.searchCompanies(customerName, 1);
-      
-      if (!companies.length) {
-        throw new Error(`No company found with name: ${customerName}`);
-      }
-
-      const company = companies[0];
+      // Use entity consolidation for consistent primary company selection
+      const consolidatedCustomer = await this.consolidateCustomerEntities(customerName);
+      const company = consolidatedCustomer.primary_company;
       const companyId = company.id;
       
       // Get emails using both association API and search API
@@ -149,7 +131,6 @@ export class IntelligenceService {
         return bTime - aTime;
       });
 
-      // Found ${associatedEmails.length} associated emails, ${searchEmails.length} from search API, total: ${emails.length}
       return emails;
     } catch (error) {
       console.error('Error getting customer emails:', error);
@@ -316,142 +297,186 @@ export class IntelligenceService {
     }
   }
 
-  // CUSTOMER IDENTIFICATION WORKFLOW
+  // ENTITY CONSOLIDATION ENGINE
 
-  async identifyCustomer(query: string): Promise<CustomerIdentificationResponse> {
+  async consolidateCustomerEntities(query: string): Promise<ConsolidatedCustomer> {
     try {
-      // Search for companies by name/domain
-      const companies = await this.hubspotClient.searchCompaniesWithLimit(query, 10);
+      // Multi-source search for potential entities
+      const companies = await this.hubspotClient.searchCompaniesWithLimit(query, 15);
       
       if (companies.length === 0) {
-        return {
-          query,
-          total_matches: 0,
-          companies: [],
-          disambiguation_needed: false,
-          search_method: 'company_name'
-        };
+        throw new Error(`No companies found matching: ${query}`);
       }
 
-      // Generate detailed matches for each company
-      const customerMatches = await this.generateCustomerMatches(companies, query);
+      // Enrich each company with subscription data
+      const enrichedCompanies = await this.enrichCompaniesWithSubscriptions(companies);
       
-      // Sort by business value (total active MRR descending)
-      const sortedMatches = customerMatches.sort((a, b) => b.total_active_mrr - a.total_active_mrr);
+      // Group related entities using consolidation signals
+      const consolidatedGroups = await this.groupRelatedEntities(enrichedCompanies, query);
       
-      // Determine if disambiguation is needed
-      const disambiguation = sortedMatches.length > 1;
+      // Select primary entity group based on business value
+      const primaryGroup = this.selectPrimaryEntityGroup(consolidatedGroups);
       
-      // Generate recommendation (highest value match)
-      const recommendation = sortedMatches.length > 0 ? 
-        `company_id: ${sortedMatches[0].company_id} (highest business value: $${sortedMatches[0].total_active_mrr.toLocaleString()}/mo)` : 
-        undefined;
-
-      return {
-        query,
-        total_matches: sortedMatches.length,
-        companies: sortedMatches,
-        disambiguation_needed: disambiguation,
-        recommendation,
-        search_method: 'company_name'
-      };
+      // Build consolidated customer response
+      return this.buildConsolidatedCustomer(primaryGroup, query);
     } catch (error) {
-      console.error('Error identifying customer:', error);
+      console.error('Error consolidating customer entities:', error);
       throw error;
     }
   }
 
-  private async generateCustomerMatches(companies: HubSpotCompany[], query: string): Promise<CustomerMatch[]> {
-    const matches: CustomerMatch[] = [];
+  private async enrichCompaniesWithSubscriptions(companies: HubSpotCompany[]): Promise<Array<{company: HubSpotCompany, portfolio: SubscriptionPortfolio}>> {
+    const enriched = [];
     
     for (const company of companies) {
       try {
-        // Get subscription portfolio for this company
-        const subscriptionPortfolio = await this.generateSubscriptionPortfolio(company.id, company.properties.name || 'Unknown');
-        
-        // Determine match confidence
-        const matchConfidence = this.calculateMatchConfidence(company, query);
-        
-        // Generate business summary
-        const businessSummary = this.generateBusinessSummary(subscriptionPortfolio, company);
-        
-        const match: CustomerMatch = {
-          company_id: company.id,
-          company_name: company.properties.name || 'Unknown Company',
-          domain: company.properties.domain || undefined,
-          primary_subscription: subscriptionPortfolio.primary_subscription ? {
-            subscription_id: subscriptionPortfolio.primary_subscription.id,
-            mrr_usd: subscriptionPortfolio.primary_subscription.mrr_usd,
-            plan: subscriptionPortfolio.primary_subscription.plan,
-            status: subscriptionPortfolio.primary_subscription.status
-          } : undefined,
-          total_subscriptions: subscriptionPortfolio.total_subscriptions,
-          active_subscriptions: subscriptionPortfolio.active_subscriptions,
-          total_active_mrr: subscriptionPortfolio.total_active_mrr,
-          business_summary: businessSummary,
-          match_confidence: matchConfidence
-        };
-        
-        matches.push(match);
+        const portfolio = await this.generateSubscriptionPortfolio(company.id, company.properties.name || 'Unknown');
+        enriched.push({ company, portfolio });
       } catch (error) {
-        console.warn(`Error processing company ${company.id} for customer identification:`, error);
-        
-        // Add minimal match for companies we can't process
-        matches.push({
-          company_id: company.id,
-          company_name: company.properties.name || 'Unknown Company',
-          domain: company.properties.domain || undefined,
-          total_subscriptions: 0,
-          active_subscriptions: 0,
-          total_active_mrr: 0,
-          business_summary: 'Unable to load subscription data',
-          match_confidence: 'low'
+        console.warn(`Error enriching company ${company.id}:`, error);
+        // Include with empty portfolio
+        enriched.push({
+          company,
+          portfolio: {
+            total_subscriptions: 0,
+            active_subscriptions: 0,
+            total_active_mrr: 0,
+            subscription_breakdown: []
+          }
         });
       }
     }
     
-    return matches;
+    return enriched;
   }
 
-  private calculateMatchConfidence(company: HubSpotCompany, query: string): 'exact' | 'high' | 'medium' | 'low' {
-    const companyName = (company.properties.name || '').toLowerCase();
-    const domain = (company.properties.domain || '').toLowerCase();
-    const queryLower = query.toLowerCase();
+  private async groupRelatedEntities(enrichedCompanies: Array<{company: HubSpotCompany, portfolio: SubscriptionPortfolio}>, query: string): Promise<Array<{primary: {company: HubSpotCompany, portfolio: SubscriptionPortfolio}, related: Array<{company: HubSpotCompany, portfolio: SubscriptionPortfolio, relationship_type: string, relationship_strength: number}>}>> {
+    // For now, implement simple grouping by domain and name similarity
+    const groups = [];
+    const processed = new Set<string>();
     
-    // Exact name match
-    if (companyName === queryLower) return 'exact';
+    for (const item of enrichedCompanies) {
+      if (processed.has(item.company.id)) continue;
+      
+      const group = {
+        primary: item,
+        related: [] as Array<{company: HubSpotCompany, portfolio: SubscriptionPortfolio, relationship_type: string, relationship_strength: number}>
+      };
+      
+      // Find related entities
+      for (const other of enrichedCompanies) {
+        if (other.company.id === item.company.id || processed.has(other.company.id)) continue;
+        
+        const relationship = this.calculateEntityRelationship(item.company, other.company);
+        if (relationship.strength > 0.3) { // Threshold for related entities
+          group.related.push({
+            ...other,
+            relationship_type: relationship.type,
+            relationship_strength: relationship.strength
+          });
+          processed.add(other.company.id);
+        }
+      }
+      
+      groups.push(group);
+      processed.add(item.company.id);
+    }
     
-    // Domain match
-    if (domain && domain.includes(queryLower)) return 'high';
-    
-    // Name contains query
-    if (companyName.includes(queryLower)) return 'high';
-    
-    // Query contains name (partial match)
-    if (queryLower.includes(companyName) && companyName.length > 3) return 'medium';
-    
-    return 'low';
+    return groups;
   }
 
-  private generateBusinessSummary(portfolio: SubscriptionPortfolio, company: HubSpotCompany): string {
-    if (portfolio.total_active_mrr === 0) {
-      return portfolio.total_subscriptions > 0 ? 
-        `Churned account - ${portfolio.total_subscriptions} subscription${portfolio.total_subscriptions === 1 ? '' : 's'}` :
-        'No subscription data available';
+  private calculateEntityRelationship(company1: HubSpotCompany, company2: HubSpotCompany): {type: string, strength: number} {
+    const name1 = (company1.properties.name || '').toLowerCase();
+    const name2 = (company2.properties.name || '').toLowerCase();
+    const domain1 = (company1.properties.domain || '').toLowerCase();
+    const domain2 = (company2.properties.domain || '').toLowerCase();
+    
+    // Domain similarity (strongest signal)
+    if (domain1 && domain2) {
+      const domainCore1 = domain1.replace(/^(www\.|ext\.|app\.)/, '').split('.')[0];
+      const domainCore2 = domain2.replace(/^(www\.|ext\.|app\.)/, '').split('.')[0];
+      
+      if (domainCore1 === domainCore2) {
+        return { type: 'domain_variant', strength: 0.9 };
+      }
+      
+      if (domainCore1.includes(domainCore2) || domainCore2.includes(domainCore1)) {
+        return { type: 'domain_variant', strength: 0.7 };
+      }
     }
     
-    const mrrFormatted = portfolio.total_active_mrr.toLocaleString();
-    const planInfo = portfolio.primary_subscription?.plan || 'Unknown plan';
+    // Name similarity
+    const nameWords1 = name1.split(/\s+/).filter(w => w.length > 2);
+    const nameWords2 = name2.split(/\s+/).filter(w => w.length > 2);
     
-    if (portfolio.total_active_mrr >= 5000) {
-      return `🏆 High-value enterprise customer - $${mrrFormatted}/mo (${planInfo})`;
-    } else if (portfolio.total_active_mrr >= 1000) {
-      return `💰 Mid-market customer - $${mrrFormatted}/mo (${planInfo})`;
-    } else if (portfolio.total_active_mrr >= 100) {
-      return `📈 Growing customer - $${mrrFormatted}/mo (${planInfo})`;
-    } else {
-      return `🌱 Small account - $${mrrFormatted}/mo (${planInfo})`;
+    const commonWords = nameWords1.filter(w => nameWords2.includes(w));
+    const similarity = commonWords.length / Math.max(nameWords1.length, nameWords2.length);
+    
+    if (similarity > 0.6) {
+      return { type: 'name_variant', strength: similarity };
     }
+    
+    return { type: 'unrelated', strength: 0 };
+  }
+
+  private selectPrimaryEntityGroup(groups: Array<{primary: any, related: any[]}>): any {
+    // Priority 1: Highest total active MRR across group
+    return groups.sort((a, b) => {
+      const aTotal = a.primary.portfolio.total_active_mrr + 
+                    a.related.reduce((sum: number, r: any) => sum + r.portfolio.total_active_mrr, 0);
+      const bTotal = b.primary.portfolio.total_active_mrr + 
+                    b.related.reduce((sum: number, r: any) => sum + r.portfolio.total_active_mrr, 0);
+      return bTotal - aTotal;
+    })[0];
+  }
+
+  private buildConsolidatedCustomer(primaryGroup: any, query: string): ConsolidatedCustomer {
+    const primary = primaryGroup.primary;
+    const related = primaryGroup.related;
+    
+    // Calculate consolidated metrics
+    const totalMrr = primary.portfolio.total_active_mrr + 
+                    related.reduce((sum: number, r: any) => sum + r.portfolio.total_active_mrr, 0);
+    const totalSubscriptions = primary.portfolio.total_subscriptions + 
+                              related.reduce((sum: number, r: any) => sum + r.portfolio.total_subscriptions, 0);
+    const activeSubscriptions = primary.portfolio.active_subscriptions + 
+                               related.reduce((sum: number, r: any) => sum + r.portfolio.active_subscriptions, 0);
+    
+    // Determine selection confidence
+    const confidence = totalMrr > 1000 ? 'high' : 
+                      totalMrr > 100 ? 'medium' : 'low';
+    
+    // Selection reasoning
+    const reasoning = primary.portfolio.total_active_mrr > 0 ? 
+      `Selected based on highest active MRR ($${primary.portfolio.total_active_mrr.toLocaleString()}/mo)` :
+      `Selected as primary entity (most complete data)`;
+    
+    return {
+      primary_company: primary.company,
+      selection_confidence: confidence,
+      selection_reasoning: reasoning,
+      related_entities: related.map((r: any) => ({
+        company_id: r.company.id,
+        company_name: r.company.properties.name || 'Unknown',
+        domain: r.company.properties.domain,
+        total_active_mrr: r.portfolio.total_active_mrr,
+        total_subscriptions: r.portfolio.total_subscriptions,
+        relationship_type: r.relationship_type,
+        relationship_strength: r.relationship_strength
+      })),
+      consolidated_metrics: {
+        total_active_mrr: totalMrr,
+        total_subscriptions: totalSubscriptions,
+        active_subscriptions: activeSubscriptions,
+        total_companies: 1 + related.length
+      },
+      disambiguation_needed: confidence === 'low' && related.length > 0,
+      alternative_matches: confidence === 'low' ? related.slice(0, 3).map((r: any) => ({
+        company: r.company,
+        mrr: r.portfolio.total_active_mrr,
+        reason: `Alternative match - $${r.portfolio.total_active_mrr}/mo MRR`
+      })) : undefined
+    };
   }
 
   // EXECUTIVE SUMMARY ENHANCEMENT
@@ -460,36 +485,39 @@ export class IntelligenceService {
     const startTime = new Date();
     
     try {
-      // Generating executive summary for identifier: ${identifier}
+      // 1. Smart auto-resolution with entity consolidation
+      const consolidatedCustomer = await this.consolidateCustomerEntities(identifier);
       
-      // 1. Smart identifier resolution
-      const { companies, method } = await this.resolveIdentifier(identifier);
+      const primaryCompany = consolidatedCustomer.primary_company;
+      const selectionReasoning = consolidatedCustomer.selection_reasoning;
       
-      if (!companies.length) {
-        throw new Error(`No companies found for identifier: ${identifier}`);
-      }
-
-      // 2. Primary company selection (if multiple matches)
-      let primaryCompany: HubSpotCompany;
-      let selectionReasoning = '';
+      // 2. Build subscription portfolio from consolidated metrics
+      const subscriptionPortfolio: SubscriptionPortfolio = {
+        total_subscriptions: consolidatedCustomer.consolidated_metrics.total_subscriptions,
+        active_subscriptions: consolidatedCustomer.consolidated_metrics.active_subscriptions,
+        total_active_mrr: consolidatedCustomer.consolidated_metrics.total_active_mrr,
+        // Find primary subscription from related entities (highest MRR)
+        primary_subscription: consolidatedCustomer.related_entities
+          .filter(entity => entity.total_active_mrr > 0)
+          .sort((a, b) => b.total_active_mrr - a.total_active_mrr)[0] ? {
+            id: consolidatedCustomer.related_entities[0].company_id,
+            company_name: consolidatedCustomer.related_entities[0].company_name,
+            mrr_usd: consolidatedCustomer.related_entities[0].total_active_mrr,
+            plan: 'Consolidated',
+            status: 'active',
+            success_managed: false,
+            created_date: new Date().toISOString()
+          } : undefined,
+        subscription_breakdown: consolidatedCustomer.related_entities.map(entity => ({
+          id: entity.company_id,
+          mrr_usd: entity.total_active_mrr,
+          status: entity.total_active_mrr > 0 ? 'active' : 'inactive',
+          plan: 'Unknown',
+          success_managed: false
+        }))
+      };
       
-      if (companies.length === 1) {
-        primaryCompany = companies[0];
-        // Single company match: ${primaryCompany.properties.name}
-      } else {
-        // Multiple company matches (${companies.length}), scoring for primary selection...
-        const scoredCompanies = await this.scoreCompanies(companies);
-        const topScore = scoredCompanies[0];
-        primaryCompany = topScore.company;
-        selectionReasoning = topScore.reasoning;
-        // Selected primary company: ${primaryCompany.properties.name} (score: ${topScore.totalScore})
-      }
-
-      // 3. Comprehensive subscription analysis
-      // Fetching comprehensive data for company: ${primaryCompany.properties.name}
-      const subscriptionPortfolio = await this.generateSubscriptionPortfolio(primaryCompany.id, primaryCompany.properties.name || 'Unknown');
-      
-      // 4. Parallel data aggregation (using portfolio for subscription metrics)
+      // 3. Parallel data aggregation for primary company
       const [
         deals,
         support,
@@ -502,25 +530,28 @@ export class IntelligenceService {
         this.generateContactsSummary(primaryCompany.id)
       ]);
       
-      // Generate subscription metrics from portfolio
+      // Generate subscription metrics from consolidated portfolio
       const subscription = this.deriveSubscriptionMetricsFromPortfolio(subscriptionPortfolio);
 
-      // 5. Enhanced strategic assessment with subscription context
+      // 4. Enhanced strategic assessment with consolidated context
       const strategicAssessment = this.generateEnhancedStrategicAssessment(
         primaryCompany,
         subscriptionPortfolio,
         subscription,
         deals,
         support,
-        communications
+        communications,
+        consolidatedCustomer
       );
 
-      // 6. Build enhanced executive summary
+      // 5. Build enhanced executive summary with consolidation context
       const executiveSummary: ExecutiveSummary = {
         identifier,
-        resolution_method: subscriptionPortfolio.total_subscriptions > 0 ? 'company_name_with_subscription_analysis' : method,
+        resolution_method: consolidatedCustomer.related_entities.length > 1 ? 'company_name_with_subscription_analysis' : 'company_name',
         primary_company: primaryCompany,
-        selection_reasoning: selectionReasoning || undefined,
+        selection_reasoning: consolidatedCustomer.related_entities.length > 1 ? 
+          `Entity consolidation: ${selectionReasoning}. Found ${consolidatedCustomer.related_entities.length} related entities with $${consolidatedCustomer.consolidated_metrics.total_active_mrr.toFixed(2)} total MRR.` :
+          selectionReasoning || undefined,
         subscription_portfolio: subscriptionPortfolio,
         subscription,
         deals,
@@ -1241,21 +1272,27 @@ export class IntelligenceService {
     subscription: SubscriptionMetrics,
     deals: DealsMetrics,
     support: SupportMetrics,
-    communications: CommunicationMetrics
+    communications: CommunicationMetrics,
+    consolidatedCustomer?: ConsolidatedCustomer
   ): StrategicAssessment {
-    // Use subscription portfolio for enhanced value assessment
+    // Use consolidated customer data for enhanced value assessment
     const primarySub = subscriptionPortfolio.primary_subscription;
-    const portfolioMrr = subscriptionPortfolio.total_active_mrr;
+    const portfolioMrr = consolidatedCustomer ? consolidatedCustomer.consolidated_metrics.total_active_mrr : subscriptionPortfolio.total_active_mrr;
+    const totalCompanies = consolidatedCustomer ? consolidatedCustomer.consolidated_metrics.total_companies : 1;
     
-    // Calculate enhanced value score using portfolio data
-    const subscriptionValue = Math.min((portfolioMrr * 12) / 1000, 100); // Annual value from all active subscriptions
+    // Calculate enhanced value score using consolidated metrics
+    const subscriptionValue = Math.min((portfolioMrr * 12) / 1000, 100); // Annual value from all consolidated subscriptions
+    
+    // Bonus points for entity consolidation (indicates larger customer)
+    const consolidationBonus = consolidatedCustomer && consolidatedCustomer.related_entities.length > 1 ? 
+      Math.min(consolidatedCustomer.related_entities.length * 5, 20) : 0;
     const engagementValue = communications.engagement_level === 'high' ? 25 : 
                            communications.engagement_level === 'medium' ? 15 : 5;
     const supportValue = support.health_score === 'excellent' ? 25 : 
                         support.health_score === 'good' ? 20 : 
                         support.health_score === 'fair' ? 10 : 5;
     
-    const valueScore = Math.min(subscriptionValue + engagementValue + supportValue, 100);
+    const valueScore = Math.min(subscriptionValue + engagementValue + supportValue + consolidationBonus, 100);
 
     // Enhanced expansion opportunity based on subscription tier and portfolio
     let expansionOpportunity: 'high' | 'medium' | 'low' | 'none' = 'none';
@@ -1282,10 +1319,10 @@ export class IntelligenceService {
                          subscriptionPortfolio.active_subscriptions > 0 && support.health_score !== 'poor' ? 'healthy' : 'stable';
 
     // Generate enhanced recommendations
-    const recommendedActions = this.generateEnhancedRecommendations(subscriptionPortfolio, expansionOpportunity, portfolioHealth, communications, support, deals);
+    const recommendedActions = this.generateEnhancedRecommendations(subscriptionPortfolio, expansionOpportunity, portfolioHealth, communications, support, deals, consolidatedCustomer);
 
     // Generate enhanced insights
-    const keyInsights = this.generateEnhancedInsights(subscriptionPortfolio, deals, support, communications);
+    const keyInsights = this.generateEnhancedInsights(subscriptionPortfolio, deals, support, communications, consolidatedCustomer);
 
     return {
       value_score: Math.round(valueScore),
@@ -1325,7 +1362,7 @@ export class IntelligenceService {
     return 'minimal';
   }
   
-  private generateEnhancedRecommendations(portfolio: SubscriptionPortfolio, expansionOpp: string, churnRisk: string, communications: CommunicationMetrics, support: SupportMetrics, deals: DealsMetrics): string[] {
+  private generateEnhancedRecommendations(portfolio: SubscriptionPortfolio, expansionOpp: string, churnRisk: string, communications: CommunicationMetrics, support: SupportMetrics, deals: DealsMetrics, consolidatedCustomer?: ConsolidatedCustomer): string[] {
     const recommendations = [];
     
     if (churnRisk === 'high') recommendations.push('🚨 Immediate customer success intervention required');
@@ -1346,10 +1383,22 @@ export class IntelligenceService {
       recommendations.push('🔍 Review subscription consolidation opportunities');
     }
     
+    // Consolidation-specific recommendations
+    if (consolidatedCustomer && consolidatedCustomer.related_entities.length > 1) {
+      const totalConsolidatedMrr = consolidatedCustomer.consolidated_metrics.total_active_mrr;
+      if (totalConsolidatedMrr > 5000) {
+        recommendations.push('⭐ High-value consolidated customer - assign dedicated CSM');
+      }
+      if (consolidatedCustomer.related_entities.some(e => e.total_active_mrr === 0)) {
+        recommendations.push('🔄 Inactive entities detected - explore re-engagement opportunities');
+      }
+      recommendations.push(`🏢 Enterprise customer with ${consolidatedCustomer.related_entities.length} related entities`);
+    }
+    
     return recommendations;
   }
   
-  private generateEnhancedInsights(portfolio: SubscriptionPortfolio, deals: DealsMetrics, support: SupportMetrics, communications: CommunicationMetrics): string[] {
+  private generateEnhancedInsights(portfolio: SubscriptionPortfolio, deals: DealsMetrics, support: SupportMetrics, communications: CommunicationMetrics, consolidatedCustomer?: ConsolidatedCustomer): string[] {
     const insights = [];
     
     // Subscription insights
@@ -1378,6 +1427,25 @@ export class IntelligenceService {
     if (deals.total_value > 0) insights.push(`🤝 $${deals.total_value.toLocaleString()} total deal value`);
     insights.push(`🎧 ${support.ticket_count} support tickets (${support.health_score} health)`);
     insights.push(`📧 ${communications.engagement_level} engagement level`);
+    
+    // Consolidation insights
+    if (consolidatedCustomer && consolidatedCustomer.related_entities.length > 1) {
+      const entities = consolidatedCustomer.related_entities;
+      const activeEntities = entities.filter(e => e.total_active_mrr > 0).length;
+      const totalMrr = consolidatedCustomer.consolidated_metrics.total_active_mrr;
+      
+      insights.push(`🏢 ${entities.length} related entities consolidated (${activeEntities} active)`);
+      insights.push(`💎 $${totalMrr.toLocaleString()}/mo across all entities`);
+      
+      if (entities.some(e => e.relationship_type === 'subsidiary')) {
+        insights.push('🏛️ Enterprise structure with subsidiaries detected');
+      }
+      
+      const domainVariants = entities.filter(e => e.relationship_type === 'domain_variant').length;
+      if (domainVariants > 0) {
+        insights.push(`🌐 ${domainVariants} domain variant${domainVariants === 1 ? '' : 's'} found`);
+      }
+    }
     
     return insights;
   }

@@ -101,6 +101,9 @@ NODE_ENV=development
 11. **`get_drip_accounts`** - Get Drip Accounts for a specific customer
 12. **`get_drip_subscriptions`** - Get Drip Subscriptions for a specific customer
 
+**Executive Summary (Enhanced):**
+13. **`get_customer_executive_summary`** - **🚀 NEW: Single-call comprehensive customer analysis with intelligent company selection**
+
 ### Development Workflow
 
 1. **Make TypeScript changes** in `src/`
