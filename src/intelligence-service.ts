@@ -218,49 +218,64 @@ export class IntelligenceService {
   private combineEmails(associatedEmails: HubSpotEmail[], recentEmails: HubSpotEmail[], company: HubSpotCompany): HubSpotEmail[] {
     const emailMap = new Map<string, HubSpotEmail>();
     
-    // Add all associated emails first
+    // Add all associated emails first - these are definitively linked to the company
     associatedEmails.forEach(email => {
       emailMap.set(email.id, email);
     });
     
-    // Add recent emails that might be related to this company
+    // For recent emails, only add those that are very clearly related to this specific company
     const companyName = company.properties.name?.toLowerCase() || '';
     const companyDomain = company.properties.domain?.toLowerCase() || '';
     
     console.log(`Filtering emails for company: ${companyName}, domain: ${companyDomain}`);
     console.log(`Starting with ${associatedEmails.length} associated emails, ${recentEmails.length} recent emails to filter`);
     
+    // Get contact emails for this company to match against
+    const contactEmails = new Set<string>();
+    
     let addedRecentEmails = 0;
     recentEmails.forEach(email => {
       // Skip if we already have this email
       if (emailMap.has(email.id)) return;
       
-      // Check if email is potentially related to this company
       const subject = email.properties.hs_email_subject?.toLowerCase() || '';
       const fromEmail = email.properties.hs_email_from_email?.toLowerCase() || '';
       const toEmail = email.properties.hs_email_to_email?.toLowerCase() || '';
       const emailText = email.properties.hs_email_text?.toLowerCase() || '';
       
-      // Include if email mentions company name, or involves company domain, or has recent activity from drip.com
-      const isDripEmail = fromEmail.includes('drip.com') || toEmail.includes('drip.com');
-      const mentionsCompany = companyName && (
-        subject.includes(companyName) || 
-        subject.includes(companyName.split(' ')[0]) ||
-        emailText.includes(companyName) ||
-        emailText.includes(companyName.split(' ')[0])
-      );
-      const domainMatch = companyDomain && (fromEmail.includes(companyDomain) || toEmail.includes(companyDomain));
+      let isRelated = false;
+      let matchReason = '';
       
-      const isRelated = mentionsCompany || domainMatch || isDripEmail;
+      // Only include emails with very specific matches to avoid false positives
+      if (companyDomain && (fromEmail.includes(companyDomain) || toEmail.includes(companyDomain))) {
+        isRelated = true;
+        matchReason = 'domain match';
+      }
+      // Only match company name if it's substantial (avoid single letters or common words)
+      else if (companyName && companyName.length > 3) {
+        const exactNameMatch = subject.includes(companyName) || emailText.includes(companyName);
+        const firstWordMatch = companyName.split(' ')[0].length > 3 && 
+          (subject.includes(companyName.split(' ')[0]) || emailText.includes(companyName.split(' ')[0]));
+        
+        if (exactNameMatch || firstWordMatch) {
+          isRelated = true;
+          matchReason = exactNameMatch ? 'exact company name' : 'company first word';
+        }
+      }
+      // Always include drip.com emails as they are internal communications
+      else if (fromEmail.includes('drip.com') || toEmail.includes('drip.com')) {
+        isRelated = true;
+        matchReason = 'drip internal email';
+      }
       
       if (isRelated) {
         emailMap.set(email.id, email);
         addedRecentEmails++;
-        console.log(`Added email: ${subject} (${isDripEmail ? 'drip' : mentionsCompany ? 'company mention' : 'domain match'})`);
+        console.log(`Added email: "${subject}" - From: ${email.properties.hs_email_from_email} - Reason: ${matchReason}`);
       }
     });
     
-    console.log(`Added ${addedRecentEmails} recent emails, total: ${emailMap.size}`);
+    console.log(`Added ${addedRecentEmails} recent emails via filtering, total: ${emailMap.size}`);
     
     // Return sorted by timestamp (newest first)
     return Array.from(emailMap.values()).sort((a, b) => {
