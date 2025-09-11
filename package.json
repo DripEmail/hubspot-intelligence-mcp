@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "build-dxt": "node build-dxt.js",
     "dev": "ts-node src/index.ts",
     "start": "node build/index.js",
     "prepare": "npm run build",
