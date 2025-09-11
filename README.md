@@ -20,20 +20,45 @@ Transform natural language questions into comprehensive customer intelligence:
 
 ## 🚀 Quick Start
 
-### For Your CEO (One-Click Setup)
+### For Your CEO (Fully Automated Setup)
 1. **Download this project** to your computer
-2. **Set up OAuth credentials:**
+2. **Run the complete setup:**
    ```bash
-   cp .env.example .env
-   # Edit .env with your HubSpot OAuth app credentials (CLIENT_ID and CLIENT_SECRET)
+   ./setup-complete.sh
+   ```
+   
+   This single script will:
+   - Deploy your HubSpot OAuth app automatically
+   - Extract OAuth credentials and save them
+   - Open browser for token authorization
+   - Build the MCP server
+   - Configure Claude Desktop with correct paths
+   
+3. **Restart Claude Desktop** and test with: *"Find information about our top customers"*
+
+**Alternative (Step-by-step):**
+<details>
+<summary>Click to expand manual setup steps</summary>
+
+1. **Set up OAuth app and credentials:**
+   ```bash
+   ./setup-oauth.sh
+   # This deploys the app and extracts credentials automatically
+   ```
+
+2. **Get OAuth tokens:**
+   ```bash
    node get-tokens.js
    # Follow browser prompts to get OAuth tokens
    ```
-3. **Run the setup script:**
+
+3. **Configure Claude Desktop:**
    ```bash
-   ./setup-for-ceo.sh
+   ./configure-claude.sh
    ```
-4. **Restart Claude Desktop** and test with: *"Find information about our top customers"*
+
+4. **Restart Claude Desktop**
+</details>
 
 ### For Developers
 1. **Clone the repository:**
@@ -63,8 +88,46 @@ Transform natural language questions into comprehensive customer intelligence:
 4. **Build and configure:**
    ```bash
    npm run build
-   # Add to Claude Desktop config (see claude-desktop-config.example.json)
    ```
+
+5. **Configure Claude Desktop (Automated):**
+   ```bash
+   ./configure-claude.sh
+   ```
+   
+   This script will:
+   - Automatically detect your OS and find Claude Desktop config
+   - Build the project if needed
+   - Add/update the MCP server configuration with correct paths
+   - Verify the configuration is valid
+   
+   **Alternative (Manual Setup):**
+   <details>
+   <summary>Click to expand manual configuration steps</summary>
+   
+   Edit your Claude Desktop configuration file:
+   ```bash
+   # macOS location:
+   open "/Users/$(whoami)/Library/Application Support/Claude/claude_desktop_config.json"
+   ```
+   
+   Add this MCP server configuration:
+   ```json
+   {
+     "mcpServers": {
+       "hubspot-intelligence": {
+         "command": "node",
+         "args": ["/absolute/path/to/hubspot-intelligence-mcp/build/index.js"],
+         "cwd": "/absolute/path/to/hubspot-intelligence-mcp"
+       }
+     }
+   }
+   ```
+   
+   **Important:** Replace `/absolute/path/to/hubspot-intelligence-mcp` with your actual project path.
+   </details>
+
+6. **Restart Claude Desktop** and test with a query like: *"Find information about our top customers"*
 
 ## 🔧 Customer Intelligence Tools
 
