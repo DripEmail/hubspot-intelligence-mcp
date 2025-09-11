@@ -15,17 +15,12 @@ export class IntelligenceService {
       const company = companies[0];
       const companyId = company.id;
 
-      const [contacts, deals, tickets, associatedEmails, recentEmails] = await Promise.all([
+      const [contacts, deals, tickets, emails] = await Promise.all([
         this.hubspotClient.getCompanyContacts(companyId),
         this.hubspotClient.getCompanyDeals(companyId),
         this.hubspotClient.getCompanyTickets(companyId),
-        this.hubspotClient.getCompanyEmails(companyId),
-        this.hubspotClient.getRecentEmails(50) // Get more recent emails to filter
+        this.hubspotClient.getCompanyEmails(companyId)
       ]);
-
-      // Combine and deduplicate emails - supplement associations with recent emails that might mention the company
-      const allEmails = this.combineEmails(associatedEmails, recentEmails, company);
-      const emails = allEmails.slice(0, 20); // Limit to most relevant 20
 
       const totalRevenue = this.calculateTotalRevenue(deals);
       const lastActivity = this.getLastActivityDate(contacts, deals, tickets, emails);
@@ -117,13 +112,8 @@ export class IntelligenceService {
 
       const company = companies[0];
       
-      // Use the same approach as customer overview - combine associated + recent emails
-      const [associatedEmails, recentEmails] = await Promise.all([
-        this.hubspotClient.getCompanyEmails(company.id),
-        this.hubspotClient.getRecentEmails(100) // Get more emails to filter from
-      ]);
-      
-      return this.combineEmails(associatedEmails, recentEmails, company);
+      // Just return the associated emails - no need to fetch and filter all recent emails
+      return await this.hubspotClient.getCompanyEmails(company.id);
     } catch (error) {
       console.error('Error getting customer emails:', error);
       throw error;
@@ -215,75 +205,6 @@ export class IntelligenceService {
     }, 0);
   }
 
-  private combineEmails(associatedEmails: HubSpotEmail[], recentEmails: HubSpotEmail[], company: HubSpotCompany): HubSpotEmail[] {
-    const emailMap = new Map<string, HubSpotEmail>();
-    
-    // Add all associated emails first - these are definitively linked to the company
-    associatedEmails.forEach(email => {
-      emailMap.set(email.id, email);
-    });
-    
-    // For recent emails, only add those that are very clearly related to this specific company
-    const companyName = company.properties.name?.toLowerCase() || '';
-    const companyDomain = company.properties.domain?.toLowerCase() || '';
-    
-    console.log(`Filtering emails for company: ${companyName}, domain: ${companyDomain}`);
-    console.log(`Starting with ${associatedEmails.length} associated emails, ${recentEmails.length} recent emails to filter`);
-    
-    // Get contact emails for this company to match against
-    const contactEmails = new Set<string>();
-    
-    let addedRecentEmails = 0;
-    recentEmails.forEach(email => {
-      // Skip if we already have this email
-      if (emailMap.has(email.id)) return;
-      
-      const subject = email.properties.hs_email_subject?.toLowerCase() || '';
-      const fromEmail = email.properties.hs_email_from_email?.toLowerCase() || '';
-      const toEmail = email.properties.hs_email_to_email?.toLowerCase() || '';
-      const emailText = email.properties.hs_email_text?.toLowerCase() || '';
-      
-      let isRelated = false;
-      let matchReason = '';
-      
-      // Only include emails with very specific matches to avoid false positives
-      if (companyDomain && (fromEmail.includes(companyDomain) || toEmail.includes(companyDomain))) {
-        isRelated = true;
-        matchReason = 'domain match';
-      }
-      // Only match company name if it's substantial (avoid single letters or common words)
-      else if (companyName && companyName.length > 3) {
-        const exactNameMatch = subject.includes(companyName) || emailText.includes(companyName);
-        const firstWordMatch = companyName.split(' ')[0].length > 3 && 
-          (subject.includes(companyName.split(' ')[0]) || emailText.includes(companyName.split(' ')[0]));
-        
-        if (exactNameMatch || firstWordMatch) {
-          isRelated = true;
-          matchReason = exactNameMatch ? 'exact company name' : 'company first word';
-        }
-      }
-      // Always include drip.com emails as they are internal communications
-      else if (fromEmail.includes('drip.com') || toEmail.includes('drip.com')) {
-        isRelated = true;
-        matchReason = 'drip internal email';
-      }
-      
-      if (isRelated) {
-        emailMap.set(email.id, email);
-        addedRecentEmails++;
-        console.log(`Added email: "${subject}" - From: ${email.properties.hs_email_from_email} - Reason: ${matchReason}`);
-      }
-    });
-    
-    console.log(`Added ${addedRecentEmails} recent emails via filtering, total: ${emailMap.size}`);
-    
-    // Return sorted by timestamp (newest first)
-    return Array.from(emailMap.values()).sort((a, b) => {
-      const aTime = new Date(a.properties?.hs_timestamp || 0).getTime();
-      const bTime = new Date(b.properties?.hs_timestamp || 0).getTime();
-      return bTime - aTime;
-    });
-  }
 
   private getLastActivityDate(contacts: HubSpotContact[], deals: HubSpotDeal[], tickets: HubSpotTicket[], emails?: HubSpotEmail[]): string {
     const dates: string[] = [];
