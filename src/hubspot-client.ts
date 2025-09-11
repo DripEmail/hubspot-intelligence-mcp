@@ -1,5 +1,7 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import { HubSpotContact, HubSpotCompany, HubSpotDeal, HubSpotTicket, HubSpotEmail } from './types.js';
+import * as fs from 'fs';
+import * as path from 'path';
 
 export class HubSpotClient {
   private client: AxiosInstance;
@@ -29,6 +31,38 @@ export class HubSpotClient {
     );
   }
 
+  /**
+   * Validates tokens on startup and refreshes if necessary
+   * Should be called after client initialization
+   */
+  async validateAndRefreshTokens(): Promise<void> {
+    try {
+      console.log('Validating HubSpot tokens...');
+      
+      // Test current access token with a simple API call
+      await this.client.get('/account-info/v3/details');
+      
+      console.log('HubSpot tokens are valid');
+    } catch (error: any) {
+      if (error.response?.status === 401) {
+        console.log('Access token expired, attempting refresh...');
+        
+        if (!this.refreshToken || !this.clientId || !this.clientSecret) {
+          throw new Error('Cannot refresh token: missing refresh token or client credentials. Please run: node get-tokens.js');
+        }
+        
+        try {
+          await this.refreshAccessToken();
+        } catch (refreshError) {
+          throw new Error('Token refresh failed. Please run: node get-tokens.js to get fresh tokens');
+        }
+      } else {
+        console.error('Token validation failed with unexpected error:', error.message);
+        throw error;
+      }
+    }
+  }
+
   private async handleApiError(error: AxiosError): Promise<never> {
     if (error.response?.status === 401 && this.refreshToken && this.clientId && this.clientSecret) {
       try {
@@ -46,21 +80,58 @@ export class HubSpotClient {
 
   private async refreshAccessToken(): Promise<void> {
     try {
-      const response = await axios.post('https://api.hubapi.com/oauth/v1/token', {
-        grant_type: 'refresh_token',
-        client_id: this.clientId,
-        client_secret: this.clientSecret,
-        refresh_token: this.refreshToken
-      });
+      const response = await axios.post('https://api.hubapi.com/oauth/v1/token', 
+        `grant_type=refresh_token&client_id=${this.clientId}&client_secret=${this.clientSecret}&refresh_token=${this.refreshToken}`,
+        {
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded'
+          }
+        }
+      );
 
-      this.accessToken = response.data.access_token;
-      this.refreshToken = response.data.refresh_token;
+      const newAccessToken = response.data.access_token;
+      const newRefreshToken = response.data.refresh_token;
+
+      // Update tokens in memory
+      this.accessToken = newAccessToken;
+      this.refreshToken = newRefreshToken;
       this.client.defaults.headers['Authorization'] = `Bearer ${this.accessToken}`;
-      
-      console.log('Successfully refreshed HubSpot access token');
+
+      // Persist updated tokens to .env file
+      await this.saveTokensToEnvFile(newAccessToken, newRefreshToken);
+
+      console.log('Successfully refreshed and saved HubSpot access token');
     } catch (error) {
       console.error('Failed to refresh HubSpot access token:', error);
       throw error;
+    }
+  }
+
+  private async saveTokensToEnvFile(accessToken: string, refreshToken: string): Promise<void> {
+    try {
+      // Find the .env file (should be in project root)
+      const envPath = path.resolve(process.cwd(), '.env');
+
+      if (!fs.existsSync(envPath)) {
+        console.warn('No .env file found, tokens not persisted');
+        return;
+      }
+
+      // Read current .env file
+      const envContent = fs.readFileSync(envPath, 'utf8');
+
+      // Update access and refresh token lines
+      let updatedContent = envContent
+        .replace(/^HUBSPOT_ACCESS_TOKEN=.*$/m, `HUBSPOT_ACCESS_TOKEN=${accessToken}`)
+        .replace(/^HUBSPOT_REFRESH_TOKEN=.*$/m, `HUBSPOT_REFRESH_TOKEN=${refreshToken}`);
+
+      // Write updated content back to .env file
+      fs.writeFileSync(envPath, updatedContent, 'utf8');
+
+      console.log('Updated tokens saved to .env file');
+    } catch (error) {
+      console.error('Failed to save tokens to .env file:', error);
+      // Don't throw - token refresh succeeded, saving is just convenience
     }
   }
 
@@ -69,8 +140,8 @@ export class HubSpotClient {
       const response = await this.client.post('/crm/v3/objects/companies/search', {
         query,
         limit,
-        properties: ['name', 'domain', 'industry', 'phone', 'city', 'state', 'country', 
-                     'numberofemployees', 'annualrevenue', 'lifecyclestage', 'createdate', 
+        properties: ['name', 'domain', 'industry', 'phone', 'city', 'state', 'country',
+                     'numberofemployees', 'annualrevenue', 'lifecyclestage', 'createdate',
                      'lastmodifieddate', 'hs_object_id']
       });
       return response.data.results || [];
@@ -99,16 +170,16 @@ export class HubSpotClient {
       const response = await this.client.get(`/crm/v3/objects/companies/${companyId}/associations/contacts`, {
         params: { limit }
       });
-      
+
       if (!response.data.results?.length) return [];
 
       const contactIds = response.data.results.map((item: any) => item.id);
       const contactsResponse = await this.client.post('/crm/v3/objects/contacts/batch/read', {
         inputs: contactIds.map((id: string) => ({ id })),
-        properties: ['firstname', 'lastname', 'email', 'phone', 'jobtitle', 'lifecyclestage', 
+        properties: ['firstname', 'lastname', 'email', 'phone', 'jobtitle', 'lifecyclestage',
                      'createdate', 'lastmodifieddate', 'hs_object_id']
       });
-      
+
       return contactsResponse.data.results || [];
     } catch (error) {
       console.error('Error getting company contacts:', error);
@@ -121,16 +192,16 @@ export class HubSpotClient {
       const response = await this.client.get(`/crm/v3/objects/companies/${companyId}/associations/deals`, {
         params: { limit }
       });
-      
+
       if (!response.data.results?.length) return [];
 
       const dealIds = response.data.results.map((item: any) => item.id);
       const dealsResponse = await this.client.post('/crm/v3/objects/deals/batch/read', {
         inputs: dealIds.map((id: string) => ({ id })),
-        properties: ['dealname', 'amount', 'dealstage', 'pipeline', 'closedate', 'createdate', 
+        properties: ['dealname', 'amount', 'dealstage', 'pipeline', 'closedate', 'createdate',
                      'dealtype', 'description', 'hs_object_id']
       });
-      
+
       return dealsResponse.data.results || [];
     } catch (error) {
       console.error('Error getting company deals:', error);
@@ -143,16 +214,16 @@ export class HubSpotClient {
       const response = await this.client.get(`/crm/v3/objects/companies/${companyId}/associations/tickets`, {
         params: { limit }
       });
-      
+
       if (!response.data.results?.length) return [];
 
       const ticketIds = response.data.results.map((item: any) => item.id);
       const ticketsResponse = await this.client.post('/crm/v3/objects/tickets/batch/read', {
         inputs: ticketIds.map((id: string) => ({ id })),
-        properties: ['subject', 'content', 'hs_ticket_priority', 'hs_ticket_category', 
+        properties: ['subject', 'content', 'hs_ticket_priority', 'hs_ticket_category',
                      'hs_pipeline_stage', 'createdate', 'closed_date', 'hs_object_id']
       });
-      
+
       return ticketsResponse.data.results || [];
     } catch (error) {
       console.error('Error getting company tickets:', error);
@@ -165,7 +236,7 @@ export class HubSpotClient {
       const response = await this.client.post('/crm/v3/objects/contacts/search', {
         query,
         limit,
-        properties: ['firstname', 'lastname', 'email', 'phone', 'jobtitle', 'lifecyclestage', 
+        properties: ['firstname', 'lastname', 'email', 'phone', 'jobtitle', 'lifecyclestage',
                      'createdate', 'lastmodifieddate', 'hs_object_id']
       });
       return response.data.results || [];
@@ -196,18 +267,18 @@ export class HubSpotClient {
       const response = await this.client.get(`/crm/v3/objects/companies/${companyId}/associations/emails`, {
         params: { limit }
       });
-      
+
       if (!response.data.results?.length) return [];
 
       const emailIds = response.data.results.map((item: any) => item.id);
       const emailsResponse = await this.client.post('/crm/v3/objects/emails/batch/read', {
         inputs: emailIds.map((id: string) => ({ id })),
-        properties: ['hs_timestamp', 'hs_email_direction', 'hs_email_subject', 'hs_email_text', 
+        properties: ['hs_timestamp', 'hs_email_direction', 'hs_email_subject', 'hs_email_text',
                      'hs_email_html', 'hs_email_status', 'hs_email_from_email', 'hs_email_from_firstname',
-                     'hs_email_from_lastname', 'hs_email_to_email', 'hs_email_to_firstname', 
+                     'hs_email_from_lastname', 'hs_email_to_email', 'hs_email_to_firstname',
                      'hs_email_to_lastname', 'hubspot_owner_id', 'createdate', 'hs_object_id']
       });
-      
+
       // Sort emails by timestamp (newest first)
       const emails = emailsResponse.data.results || [];
       return emails.sort((a: any, b: any) => {
@@ -242,9 +313,9 @@ export class HubSpotClient {
             direction: 'DESCENDING'
           }
         ],
-        properties: ['hs_timestamp', 'hs_email_direction', 'hs_email_subject', 'hs_email_text', 
+        properties: ['hs_timestamp', 'hs_email_direction', 'hs_email_subject', 'hs_email_text',
                      'hs_email_html', 'hs_email_status', 'hs_email_from_email', 'hs_email_from_firstname',
-                     'hs_email_from_lastname', 'hs_email_to_email', 'hs_email_to_firstname', 
+                     'hs_email_from_lastname', 'hs_email_to_email', 'hs_email_to_firstname',
                      'hs_email_to_lastname', 'hubspot_owner_id', 'createdate', 'hs_object_id'],
         limit
       });
@@ -252,6 +323,41 @@ export class HubSpotClient {
     } catch (error) {
       console.error('Error getting recent emails:', error);
       throw error;
+    }
+  }
+
+  async searchCompanyEmails(companyId: string): Promise<HubSpotEmail[]> {
+    try {
+      // Search for emails associated with this specific company
+      const response = await this.client.post('/crm/v3/objects/emails/search', {
+        filterGroups: [
+          {
+            filters: [
+              {
+                propertyName: 'associations.company',
+                operator: 'EQ',
+                value: companyId
+              }
+            ]
+          }
+        ],
+        sorts: [
+          {
+            propertyName: 'hs_timestamp',
+            direction: 'DESCENDING'
+          }
+        ],
+        properties: ['hs_timestamp', 'hs_email_direction', 'hs_email_subject', 'hs_email_text',
+          'hs_email_html', 'hs_email_status', 'hs_email_from_email', 'hs_email_from_firstname',
+          'hs_email_from_lastname', 'hs_email_to_email', 'hs_email_to_firstname',
+          'hs_email_to_lastname', 'hubspot_owner_id', 'createdate', 'hs_object_id'],
+        limit: 50
+      });
+
+      return response.data.results || [];
+    } catch (error) {
+      console.error(`Error searching emails for company ${companyId}:`, error);
+      return []; // Return empty array if search fails
     }
   }
 }

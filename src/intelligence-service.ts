@@ -22,28 +22,16 @@ export class IntelligenceService {
         this.hubspotClient.getCompanyEmails(companyId)
       ]);
 
-      // Get contact email addresses to match recent emails
-      const contactEmailAddresses = new Set(
-        contacts
-          .map(contact => contact.properties.email?.toLowerCase())
-          .filter(email => email && email.length > 0)
-      );
-
-      // Fetch recent emails and find ones from/to company contacts
-      const recentEmails = await this.hubspotClient.getRecentEmails(100);
-      const relevantRecentEmails = recentEmails.filter(email => {
-        const fromEmail = email.properties.hs_email_from_email?.toLowerCase();
-        const toEmail = email.properties.hs_email_to_email?.toLowerCase();
-        
-        // Include if email involves any contact from this company
-        return (fromEmail && contactEmailAddresses.has(fromEmail)) || 
-               (toEmail && contactEmailAddresses.has(toEmail));
-      });
+      // Try to get recent emails associated with this company using search API
+      const recentCompanyEmails = await this.hubspotClient.searchCompanyEmails(companyId);
+      
+      console.log(`Company: ${company.properties.name}`);
+      console.log(`Found ${associatedEmails.length} old associated emails, ${recentCompanyEmails.length} from search API`);
 
       // Combine and deduplicate emails
       const emailMap = new Map<string, any>();
       associatedEmails.forEach(email => emailMap.set(email.id, email));
-      relevantRecentEmails.forEach(email => emailMap.set(email.id, email));
+      recentCompanyEmails.forEach(email => emailMap.set(email.id, email));
       
       const emails = Array.from(emailMap.values()).sort((a, b) => {
         const aTime = new Date(a.properties?.hs_timestamp || 0).getTime();
@@ -51,7 +39,7 @@ export class IntelligenceService {
         return bTime - aTime;
       });
 
-      console.log(`Found ${associatedEmails.length} associated emails, ${relevantRecentEmails.length} recent contact emails, total: ${emails.length}`);
+      console.log(`RESULT: Combined ${emails.length} total emails, newest: ${emails[0]?.properties?.hs_timestamp}`);
 
       const totalRevenue = this.calculateTotalRevenue(deals);
       const lastActivity = this.getLastActivityDate(contacts, deals, tickets, emails);
@@ -144,34 +132,16 @@ export class IntelligenceService {
       const company = companies[0];
       const companyId = company.id;
       
-      // Get both associated emails and company contacts
-      const [associatedEmails, contacts] = await Promise.all([
+      // Get emails using both association API and search API
+      const [associatedEmails, searchEmails] = await Promise.all([
         this.hubspotClient.getCompanyEmails(companyId),
-        this.hubspotClient.getCompanyContacts(companyId)
+        this.hubspotClient.searchCompanyEmails(companyId)
       ]);
-
-      // Get contact email addresses to match recent emails
-      const contactEmailAddresses = new Set(
-        contacts
-          .map(contact => contact.properties.email?.toLowerCase())
-          .filter(email => email && email.length > 0)
-      );
-
-      // Fetch recent emails and find ones from/to company contacts
-      const recentEmails = await this.hubspotClient.getRecentEmails(100);
-      const relevantRecentEmails = recentEmails.filter(email => {
-        const fromEmail = email.properties.hs_email_from_email?.toLowerCase();
-        const toEmail = email.properties.hs_email_to_email?.toLowerCase();
-        
-        // Include if email involves any contact from this company
-        return (fromEmail && contactEmailAddresses.has(fromEmail)) || 
-               (toEmail && contactEmailAddresses.has(toEmail));
-      });
 
       // Combine and deduplicate emails
       const emailMap = new Map<string, any>();
       associatedEmails.forEach(email => emailMap.set(email.id, email));
-      relevantRecentEmails.forEach(email => emailMap.set(email.id, email));
+      searchEmails.forEach(email => emailMap.set(email.id, email));
       
       const emails = Array.from(emailMap.values()).sort((a, b) => {
         const aTime = new Date(a.properties?.hs_timestamp || 0).getTime();
@@ -179,7 +149,7 @@ export class IntelligenceService {
         return bTime - aTime;
       });
 
-      console.log(`Found ${associatedEmails.length} associated emails, ${relevantRecentEmails.length} recent contact emails, total: ${emails.length}`);
+      console.log(`Found ${associatedEmails.length} associated emails, ${searchEmails.length} from search API, total: ${emails.length}`);
       return emails;
     } catch (error) {
       console.error('Error getting customer emails:', error);
