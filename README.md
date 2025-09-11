@@ -20,7 +20,7 @@ Transform natural language questions into comprehensive customer intelligence:
 
 ## 🚀 Quick Start
 
-### For Your CEO (Fully Automated Setup)
+### Quick Setup (Fully Automated)
 1. **Download this project** to your computer
 2. **Run the complete setup:**
    ```bash
@@ -166,10 +166,10 @@ Claude Desktop ←→ MCP Protocol ←→ HubSpot Intelligence Server ←→ OAu
 
 ## 📦 Distribution Options
 
-### For Executives (CEO-Ready)
-- **One-click setup script** (`./setup-for-ceo.sh`)
-- **Automated OAuth configuration**
-- **No technical knowledge required**
+### For Everyone
+- **Fully automated setup** (`./setup-complete.sh`)
+- **Zero manual configuration required**
+- **Cross-platform support** (macOS, Linux, Windows)
 
 ### For Developers
 - **GitHub repository** with comprehensive documentation
