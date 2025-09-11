@@ -28,17 +28,18 @@ If you already have a HubSpot app with the required scopes:
 ### 3. Configure Environment
 ```bash
 cp .env.example .env
-# Edit .env with your tokens:
-HUBSPOT_ACCESS_TOKEN=pat-na1-your-access-token
-HUBSPOT_REFRESH_TOKEN=your-refresh-token
-HUBSPOT_CLIENT_ID=your-client-id
-HUBSPOT_CLIENT_SECRET=your-client-secret
+# Get fresh tokens using the built-in token fetcher:
+node get-tokens.js
+
+# This will automatically update your .env file with valid tokens
 ```
 
 ### 4. Test the Server
 ```bash
-# Test that the server starts without errors
-npm start
+# Test that the server starts and validates tokens
+npm run build
+node build/index.js
+# Should show "HubSpot Intelligence MCP server running on stdio"
 # Press Ctrl+C to stop
 ```
 
@@ -52,19 +53,16 @@ Add this to `~/Library/Application Support/Claude/claude_desktop_config.json`:
     "hubspot-intelligence": {
       "command": "node",
       "args": ["build/index.js"],
-      "cwd": "/Users/joshuajorenby/code/hubspot-intelligence-mcp",
-      "env": {
-        "HUBSPOT_ACCESS_TOKEN": "your_actual_access_token",
-        "HUBSPOT_REFRESH_TOKEN": "your_actual_refresh_token",
-        "HUBSPOT_CLIENT_ID": "your_actual_client_id",
-        "HUBSPOT_CLIENT_SECRET": "your_actual_client_secret"
-      }
+      "cwd": "/absolute/path/to/your/hubspot-intelligence-mcp"
     }
   }
 }
 ```
 
-**⚠️ Important:** Update the `cwd` path to match your actual directory path!
+**⚠️ Important:** 
+- Update the `cwd` path to your actual absolute directory path!
+- No tokens needed in Claude Desktop config - they're loaded from .env file
+- The server automatically validates and refreshes tokens
 
 ### 6. Restart Claude Desktop
 - Quit Claude Desktop completely
