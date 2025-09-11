@@ -136,6 +136,20 @@ class HubSpotIntelligenceMCPServer {
             },
           },
           {
+            name: 'get_recent_emails',
+            description: 'Get the most recent emails across all customers (useful for seeing latest communication activity)',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                limit: {
+                  type: 'number',
+                  description: 'Number of recent emails to return (default: 20)',
+                  default: 20,
+                },
+              },
+            },
+          },
+          {
             name: 'get_top_accounts',
             description: 'Get top customer accounts ranked by revenue with comprehensive intelligence',
             inputSchema: {
@@ -381,6 +395,41 @@ class HubSpotIntelligenceMCPServer {
                       },
                       timestamp: email.properties.hs_timestamp,
                       content: email.properties.hs_email_text?.substring(0, 500),
+                      created: email.properties.createdate
+                    }))
+                  }, null, 2),
+                },
+              ],
+            };
+          }
+
+          case 'get_recent_emails': {
+            const { limit = 20 } = args as { limit?: number };
+            const recentEmails = await this.intelligenceService.getRecentEmails(limit);
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    summary: `Found ${recentEmails.length} recent emails`,
+                    emails: recentEmails.map(email => ({
+                      id: email.id,
+                      subject: email.properties.hs_email_subject,
+                      direction: email.properties.hs_email_direction,
+                      status: email.properties.hs_email_status,
+                      from: {
+                        email: email.properties.hs_email_from_email,
+                        name: [email.properties.hs_email_from_firstname, email.properties.hs_email_from_lastname]
+                          .filter(Boolean).join(' ')
+                      },
+                      to: {
+                        email: email.properties.hs_email_to_email,
+                        name: [email.properties.hs_email_to_firstname, email.properties.hs_email_to_lastname]
+                          .filter(Boolean).join(' ')
+                      },
+                      timestamp: email.properties.hs_timestamp,
+                      content: email.properties.hs_email_text?.substring(0, 300),
                       created: email.properties.createdate
                     }))
                   }, null, 2),

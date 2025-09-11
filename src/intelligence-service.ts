@@ -15,12 +15,17 @@ export class IntelligenceService {
       const company = companies[0];
       const companyId = company.id;
 
-      const [contacts, deals, tickets, emails] = await Promise.all([
+      const [contacts, deals, tickets, associatedEmails, recentEmails] = await Promise.all([
         this.hubspotClient.getCompanyContacts(companyId),
         this.hubspotClient.getCompanyDeals(companyId),
         this.hubspotClient.getCompanyTickets(companyId),
-        this.hubspotClient.getCompanyEmails(companyId)
+        this.hubspotClient.getCompanyEmails(companyId),
+        this.hubspotClient.getRecentEmails(50) // Get more recent emails to filter
       ]);
+
+      // Combine and deduplicate emails - supplement associations with recent emails that might mention the company
+      const allEmails = this.combineEmails(associatedEmails, recentEmails, company);
+      const emails = allEmails.slice(0, 20); // Limit to most relevant 20
 
       const totalRevenue = this.calculateTotalRevenue(deals);
       const lastActivity = this.getLastActivityDate(contacts, deals, tickets, emails);
@@ -110,9 +115,26 @@ export class IntelligenceService {
         throw new Error(`No company found with name: ${customerName}`);
       }
 
-      return await this.hubspotClient.getCompanyEmails(companies[0].id);
+      const company = companies[0];
+      
+      // Use the same approach as customer overview - combine associated + recent emails
+      const [associatedEmails, recentEmails] = await Promise.all([
+        this.hubspotClient.getCompanyEmails(company.id),
+        this.hubspotClient.getRecentEmails(100) // Get more emails to filter from
+      ]);
+      
+      return this.combineEmails(associatedEmails, recentEmails, company);
     } catch (error) {
       console.error('Error getting customer emails:', error);
+      throw error;
+    }
+  }
+
+  async getRecentEmails(limit: number = 20): Promise<HubSpotEmail[]> {
+    try {
+      return await this.hubspotClient.getRecentEmails(limit);
+    } catch (error) {
+      console.error('Error getting recent emails:', error);
       throw error;
     }
   }
@@ -191,6 +213,48 @@ export class IntelligenceService {
       const amount = parseFloat(deal.properties.amount || '0');
       return total + amount;
     }, 0);
+  }
+
+  private combineEmails(associatedEmails: HubSpotEmail[], recentEmails: HubSpotEmail[], company: HubSpotCompany): HubSpotEmail[] {
+    const emailMap = new Map<string, HubSpotEmail>();
+    
+    // Add all associated emails first
+    associatedEmails.forEach(email => {
+      emailMap.set(email.id, email);
+    });
+    
+    // Add recent emails that might be related to this company
+    const companyName = company.properties.name?.toLowerCase() || '';
+    const companyDomain = company.properties.domain?.toLowerCase() || '';
+    
+    recentEmails.forEach(email => {
+      // Skip if we already have this email
+      if (emailMap.has(email.id)) return;
+      
+      // Check if email is potentially related to this company
+      const subject = email.properties.hs_email_subject?.toLowerCase() || '';
+      const fromEmail = email.properties.hs_email_from_email?.toLowerCase() || '';
+      const toEmail = email.properties.hs_email_to_email?.toLowerCase() || '';
+      
+      // Include if email mentions company name, or involves company domain, or has recent activity from drip.com
+      const isDripEmail = fromEmail.includes('drip.com') || toEmail.includes('drip.com');
+      const mentionsCompany = companyName && (subject.includes(companyName) || 
+                                            subject.includes(companyName.split(' ')[0])); // Try first word too
+      const domainMatch = companyDomain && (fromEmail.includes(companyDomain) || toEmail.includes(companyDomain));
+      
+      const isRelated = mentionsCompany || domainMatch || isDripEmail;
+      
+      if (isRelated) {
+        emailMap.set(email.id, email);
+      }
+    });
+    
+    // Return sorted by timestamp (newest first)
+    return Array.from(emailMap.values()).sort((a, b) => {
+      const aTime = new Date(a.properties?.hs_timestamp || 0).getTime();
+      const bTime = new Date(b.properties?.hs_timestamp || 0).getTime();
+      return bTime - aTime;
+    });
   }
 
   private getLastActivityDate(contacts: HubSpotContact[], deals: HubSpotDeal[], tickets: HubSpotTicket[], emails?: HubSpotEmail[]): string {
