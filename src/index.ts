@@ -14,17 +14,26 @@ import { HubSpotClient } from './hubspot-client.js';
 import { IntelligenceService } from './intelligence-service.js';
 
 // For unpacked development, try to load .env file if it exists
-// For packed DXT, environment variables come from DXT user_config
-try {
-  const envPath = path.resolve(__dirname, '..', '.env');
-  if (require('fs').existsSync(envPath)) {
+// For packed DXT, credentials are embedded at build time
+const isDevelopment = require('fs').existsSync(path.resolve(__dirname, '..', '.env'));
+
+if (isDevelopment) {
+  try {
+    const envPath = path.resolve(__dirname, '..', '.env');
     const result = dotenv.config({ path: envPath });
     console.error('🔧 Development mode: loaded .env file');
-  } else {
-    console.error('📦 Production mode: using environment variables from DXT config');
+  } catch (error) {
+    console.error('⚠️ Could not load .env file in development mode');
   }
-} catch (error) {
-  console.error('🔧 Using environment variables directly (packed mode)');
+} else {
+  // Production mode: credentials embedded at build time
+  console.error('📦 Production mode: using embedded credentials');
+  
+  // These placeholders get replaced at build time
+  process.env.HUBSPOT_CLIENT_ID = '__HUBSPOT_CLIENT_ID__';
+  process.env.HUBSPOT_CLIENT_SECRET = '__HUBSPOT_CLIENT_SECRET__';
+  process.env.HUBSPOT_ACCESS_TOKEN = '__HUBSPOT_ACCESS_TOKEN__';
+  process.env.HUBSPOT_REFRESH_TOKEN = '__HUBSPOT_REFRESH_TOKEN__';
 }
 
 // Debug environment variables (without showing sensitive values)
