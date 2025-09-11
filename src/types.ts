@@ -301,3 +301,31 @@ export interface ExecutiveSummary {
     drip_data: string;
   };
 }
+
+// Customer Identification Types
+
+export interface CustomerMatch {
+  company_id: string;
+  company_name: string;
+  domain?: string;
+  primary_subscription?: {
+    subscription_id: string;
+    mrr_usd: number;
+    plan: string;
+    status: string;
+  };
+  total_subscriptions: number;
+  active_subscriptions: number;
+  total_active_mrr: number;
+  business_summary: string;
+  match_confidence: 'exact' | 'high' | 'medium' | 'low';
+}
+
+export interface CustomerIdentificationResponse {
+  query: string;
+  total_matches: number;
+  companies: CustomerMatch[];
+  disambiguation_needed: boolean;
+  recommendation?: string;
+  search_method: 'company_name' | 'domain' | 'subscription_search';
+}

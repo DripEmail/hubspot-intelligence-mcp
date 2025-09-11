@@ -1,5 +1,5 @@
 import { HubSpotClient } from './hubspot-client.js';
-import { CustomerIntelligence, HubSpotCompany, HubSpotContact, HubSpotDeal, HubSpotTicket, HubSpotEmail, HubSpotCustomObject, HubSpotObjectSchema, ExecutiveSummary, ExecutiveSummaryOptions, CompanyScore, SubscriptionPortfolio, SubscriptionMetrics, DealsMetrics, SupportMetrics, CommunicationMetrics, StrategicAssessment } from './types.js';
+import { CustomerIntelligence, HubSpotCompany, HubSpotContact, HubSpotDeal, HubSpotTicket, HubSpotEmail, HubSpotCustomObject, HubSpotObjectSchema, ExecutiveSummary, ExecutiveSummaryOptions, CompanyScore, SubscriptionPortfolio, SubscriptionMetrics, DealsMetrics, SupportMetrics, CommunicationMetrics, StrategicAssessment, CustomerIdentificationResponse, CustomerMatch } from './types.js';
 
 export class IntelligenceService {
   constructor(private hubspotClient: HubSpotClient) {}
@@ -313,6 +313,144 @@ export class IntelligenceService {
     } catch (error) {
       console.error(`Error getting Drip Subscriptions for customer ${customerName}:`, error);
       throw error;
+    }
+  }
+
+  // CUSTOMER IDENTIFICATION WORKFLOW
+
+  async identifyCustomer(query: string): Promise<CustomerIdentificationResponse> {
+    try {
+      // Search for companies by name/domain
+      const companies = await this.hubspotClient.searchCompaniesWithLimit(query, 10);
+      
+      if (companies.length === 0) {
+        return {
+          query,
+          total_matches: 0,
+          companies: [],
+          disambiguation_needed: false,
+          search_method: 'company_name'
+        };
+      }
+
+      // Generate detailed matches for each company
+      const customerMatches = await this.generateCustomerMatches(companies, query);
+      
+      // Sort by business value (total active MRR descending)
+      const sortedMatches = customerMatches.sort((a, b) => b.total_active_mrr - a.total_active_mrr);
+      
+      // Determine if disambiguation is needed
+      const disambiguation = sortedMatches.length > 1;
+      
+      // Generate recommendation (highest value match)
+      const recommendation = sortedMatches.length > 0 ? 
+        `company_id: ${sortedMatches[0].company_id} (highest business value: $${sortedMatches[0].total_active_mrr.toLocaleString()}/mo)` : 
+        undefined;
+
+      return {
+        query,
+        total_matches: sortedMatches.length,
+        companies: sortedMatches,
+        disambiguation_needed: disambiguation,
+        recommendation,
+        search_method: 'company_name'
+      };
+    } catch (error) {
+      console.error('Error identifying customer:', error);
+      throw error;
+    }
+  }
+
+  private async generateCustomerMatches(companies: HubSpotCompany[], query: string): Promise<CustomerMatch[]> {
+    const matches: CustomerMatch[] = [];
+    
+    for (const company of companies) {
+      try {
+        // Get subscription portfolio for this company
+        const subscriptionPortfolio = await this.generateSubscriptionPortfolio(company.id, company.properties.name || 'Unknown');
+        
+        // Determine match confidence
+        const matchConfidence = this.calculateMatchConfidence(company, query);
+        
+        // Generate business summary
+        const businessSummary = this.generateBusinessSummary(subscriptionPortfolio, company);
+        
+        const match: CustomerMatch = {
+          company_id: company.id,
+          company_name: company.properties.name || 'Unknown Company',
+          domain: company.properties.domain || undefined,
+          primary_subscription: subscriptionPortfolio.primary_subscription ? {
+            subscription_id: subscriptionPortfolio.primary_subscription.id,
+            mrr_usd: subscriptionPortfolio.primary_subscription.mrr_usd,
+            plan: subscriptionPortfolio.primary_subscription.plan,
+            status: subscriptionPortfolio.primary_subscription.status
+          } : undefined,
+          total_subscriptions: subscriptionPortfolio.total_subscriptions,
+          active_subscriptions: subscriptionPortfolio.active_subscriptions,
+          total_active_mrr: subscriptionPortfolio.total_active_mrr,
+          business_summary: businessSummary,
+          match_confidence: matchConfidence
+        };
+        
+        matches.push(match);
+      } catch (error) {
+        console.warn(`Error processing company ${company.id} for customer identification:`, error);
+        
+        // Add minimal match for companies we can't process
+        matches.push({
+          company_id: company.id,
+          company_name: company.properties.name || 'Unknown Company',
+          domain: company.properties.domain || undefined,
+          total_subscriptions: 0,
+          active_subscriptions: 0,
+          total_active_mrr: 0,
+          business_summary: 'Unable to load subscription data',
+          match_confidence: 'low'
+        });
+      }
+    }
+    
+    return matches;
+  }
+
+  private calculateMatchConfidence(company: HubSpotCompany, query: string): 'exact' | 'high' | 'medium' | 'low' {
+    const companyName = (company.properties.name || '').toLowerCase();
+    const domain = (company.properties.domain || '').toLowerCase();
+    const queryLower = query.toLowerCase();
+    
+    // Exact name match
+    if (companyName === queryLower) return 'exact';
+    
+    // Domain match
+    if (domain && domain.includes(queryLower)) return 'high';
+    
+    // Name contains query
+    if (companyName.includes(queryLower)) return 'high';
+    
+    // Query contains name (partial match)
+    if (queryLower.includes(companyName) && companyName.length > 3) return 'medium';
+    
+    return 'low';
+  }
+
+  private generateBusinessSummary(portfolio: SubscriptionPortfolio, company: HubSpotCompany): string {
+    if (portfolio.total_active_mrr === 0) {
+      return portfolio.total_subscriptions > 0 ? 
+        `Churned account - ${portfolio.total_subscriptions} subscription${portfolio.total_subscriptions === 1 ? '' : 's'}` :
+        'No subscription data available';
+    }
+    
+    const mrrFormatted = portfolio.total_active_mrr.toLocaleString();
+    const planInfo = portfolio.primary_subscription?.plan || 'Unknown plan';
+    
+    if (portfolio.total_active_mrr >= 5000) {
+      return `🏆 High-value enterprise customer - $${mrrFormatted}/mo (${planInfo})`;
+    } else if (portfolio.total_active_mrr >= 1000) {
+      return `💰 Mid-market customer - $${mrrFormatted}/mo (${planInfo})`;
+    } else if (portfolio.total_active_mrr >= 100) {
+      return `📈 Growing customer - $${mrrFormatted}/mo (${planInfo})`;
+    } else {
+      return `🌱 Small account - $${mrrFormatted}/mo (${planInfo})`;
     }
   }
 
