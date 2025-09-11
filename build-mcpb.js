@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 require('dotenv').config();
 
-console.log('🔨 Building DXT with embedded credentials...');
+console.log('🔨 Building MCPB with embedded credentials...');
 
 // Build TypeScript first
 const { execSync } = require('child_process');
@@ -42,14 +42,14 @@ indexContent = indexContent.replace('__HUBSPOT_REFRESH_TOKEN__', refreshToken);
 fs.writeFileSync(indexPath, indexContent);
 
 console.log('✅ Credentials embedded successfully');
-console.log('📦 Ready to create DXT package');
+console.log('📦 Ready to create MCPB package');
 
-// Optionally, run the DXT packaging command if dxt is available
+// Optionally, run the MCPB packaging command if mcpb is available
 try {
-  console.log('📦 Creating DXT package...');
-  execSync('npx dxt pack', { stdio: 'inherit' });
-  console.log('🎉 DXT package created successfully!');
+  console.log('📦 Creating MCPB package...');
+  execSync('npx mcpb pack', { stdio: 'inherit' });
+  console.log('🎉 MCPB package created successfully!');
 } catch (error) {
-  console.log('⚠️ DXT packaging failed or dxt not available');
-  console.log('   Run "npx dxt pack" manually to create the package');
+  console.log('⚠️ MCPB packaging failed or mcpb not available');
+  console.log('   Run "npx mcpb pack" manually to create the package');
 }

@@ -4,6 +4,7 @@ build/
 *.log
 .DS_Store
 *.dxt
+*.mcpb
 
 # Files containing real credentials (not templates)
 claude-desktop-config.json

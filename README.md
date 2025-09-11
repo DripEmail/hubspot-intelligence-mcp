@@ -114,22 +114,22 @@ Claude Desktop ←→ MCP Protocol ←→ HubSpot Intelligence Server ←→ OAu
 - **Internal package registry** support
 - **Security and compliance** considerations
 
-## 📦 DXT Package Distribution
+## 📦 MCPB Package Distribution
 
-### Zero-Config DXT for Internal Use
+### Zero-Config MCPB for Internal Use
 
-For internal team distribution, this project supports **zero-config DXT packages** with embedded credentials:
+For internal team distribution, this project supports **zero-config MCPB packages** with embedded credentials:
 
 ```bash
-# Build zero-config DXT package (requires credentials in .env)
-npm run build-dxt
+# Build zero-config MCPB package (requires credentials in .env)
+npm run build-mcpb
 ```
 
-This creates `hubspot-intelligence-mcp.dxt` that can be shared internally without any user configuration.
+This creates `hubspot-intelligence-mcp.mcpb` that can be shared internally without any user configuration.
 
-### DXT Development Workflow
+### MCPB Development Workflow
 
-#### Building DXT Packages
+#### Building MCPB Packages
 
 1. **Ensure credentials are set** in `.env` file:
    ```bash
@@ -139,36 +139,36 @@ This creates `hubspot-intelligence-mcp.dxt` that can be shared internally withou
    HUBSPOT_REFRESH_TOKEN=your-refresh-token
    ```
 
-2. **Build the zero-config DXT**:
+2. **Build the zero-config MCPB**:
    ```bash
-   npm run build-dxt
+   npm run build-mcpb
    ```
 
-3. **Distribute the DXT file** to internal users (via Slack, shared drive, etc.)
+3. **Distribute the MCPB file** to internal users (via Slack, shared drive, etc.)
 
 #### How It Works
 
 - **Development mode**: Uses `.env` file when present (standard workflow)
-- **Production mode**: Uses embedded credentials when `.env` doesn't exist (DXT packages)
-- **Build-time embedding**: `build-dxt.js` injects actual credentials into compiled JavaScript
-- **Security**: No credentials in git (DXT files are gitignored)
+- **Production mode**: Uses embedded credentials when `.env` doesn't exist (MCPB packages)
+- **Build-time embedding**: `build-mcpb.js` injects actual credentials into compiled JavaScript
+- **Security**: No credentials in git (MCPB files are gitignored)
 
 #### For Recipients
 
-Users receiving the DXT package simply:
-1. Double-click to install the DXT file in Claude Desktop
+Users receiving the MCPB package simply:
+1. Double-click to install the MCPB file in Claude Desktop
 2. Restart Claude Desktop
 3. Start using HubSpot intelligence tools immediately - no configuration needed!
 
-### DXT Security Model
+### MCPB Security Model
 
 - **No configuration required**: Recipients don't need HubSpot credentials
 - **Embedded authentication**: OAuth tokens built into the package
 - **Internal distribution only**: Not suitable for public distribution
 - **Automatic refresh**: Embedded refresh tokens keep access current
-- **Git security**: DXT files never committed to version control
+- **Git security**: MCPB files never committed to version control
 
-### Manual DXT Creation
+### Manual MCPB Creation
 
 For advanced use cases:
 
@@ -177,10 +177,10 @@ For advanced use cases:
 npm run build
 
 # 2. Run custom build script
-node build-dxt.js
+node build-mcpb.js
 
-# 3. Manual DXT creation (if needed)
-npx dxt pack
+# 3. Manual MCPB creation (if needed)
+npx mcpb pack
 ```
 
 ## 🔐 Security & OAuth Setup
@@ -240,8 +240,8 @@ For detailed deployment instructions, see [`hubspot-oauth-app/DEPLOY.md`](hubspo
 ## 📋 Files Overview
 
 - **`src/`** - TypeScript source code for the MCP server
-- **`build-dxt.js`** - **Zero-config DXT build script** with credential embedding
-- **`manifest.json`** - DXT package configuration (zero-config, no user variables)
+- **`build-mcpb.js`** - **Zero-config MCPB build script** with credential embedding
+- **`manifest.json`** - MCPB package configuration (zero-config, no user variables)
 - **`hubspot-oauth-app/`** - **Complete HubSpot OAuth app** with deployment scripts
   - `app-hsmeta.json` - OAuth app configuration with all required scopes
   - `hsproject.json` - HubSpot project configuration
