@@ -126,12 +126,7 @@ if 'mcpServers' not in config:
 config['mcpServers']['hubspot-intelligence'] = {
     "command": "node",
     "args": [f"{script_dir}/build/index.js"],
-    "env": {
-        "HUBSPOT_ACCESS_TOKEN": "$HUBSPOT_ACCESS_TOKEN",
-        "HUBSPOT_REFRESH_TOKEN": "$HUBSPOT_REFRESH_TOKEN",
-        "HUBSPOT_CLIENT_ID": "$HUBSPOT_CLIENT_ID",
-        "HUBSPOT_CLIENT_SECRET": "$HUBSPOT_CLIENT_SECRET"
-    }
+    "cwd": f"{script_dir}"
 }
 
 # Write updated config

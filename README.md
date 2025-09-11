@@ -22,10 +22,12 @@ Transform natural language questions into comprehensive customer intelligence:
 
 ### For Your CEO (One-Click Setup)
 1. **Download this project** to your computer
-2. **Copy your credentials:**
+2. **Set up OAuth credentials:**
    ```bash
    cp .env.example .env
-   # Edit .env with your HubSpot OAuth tokens
+   # Edit .env with your HubSpot OAuth app credentials (CLIENT_ID and CLIENT_SECRET)
+   node get-tokens.js
+   # Follow browser prompts to get OAuth tokens
    ```
 3. **Run the setup script:**
    ```bash
@@ -183,7 +185,6 @@ For detailed deployment instructions, see [`hubspot-oauth-app/DEPLOY.md`](hubspo
 - **`claude-desktop-config.example.json`** - Claude Desktop configuration template
 - **`.env.example`** - Environment variables template
 - **`DEPLOYMENT.md`** - Comprehensive deployment guide
-- **`DISTRIBUTION.md`** - Distribution strategy overview
 
 ## 🆘 Troubleshooting
 

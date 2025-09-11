@@ -12,4 +12,3 @@ claude-desktop-config-final.json
 # Include example/template files (override above patterns)
 !*.example.*
 !claude-desktop-config.example.json
-!get-tokens.example.js

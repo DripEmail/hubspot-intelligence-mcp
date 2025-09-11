@@ -85,12 +85,21 @@ NODE_ENV=development
 
 ### MCP Tools Available
 
+**Core Customer Intelligence:**
 1. **`search_customers`** - Find companies and contacts by keyword
 2. **`get_customer_overview`** - Complete customer relationship analysis
 3. **`get_customer_deals`** - Sales pipeline and revenue data
 4. **`get_customer_tickets`** - Support ticket history and trends
 5. **`get_customer_contacts`** - Contact directory and relationships
-6. **`get_top_accounts`** - Revenue-ranked customer intelligence
+6. **`get_customer_emails`** - Email communications for a customer
+7. **`get_recent_emails`** - Recent email activity across all customers
+8. **`get_top_accounts`** - Revenue-ranked customer intelligence
+
+**Custom Objects (Drip Integration):**
+9. **`get_custom_object_schemas`** - Discover available custom objects (Drip Accounts, Subscriptions, etc.)
+10. **`search_custom_objects`** - Search custom objects by type and query
+11. **`get_drip_accounts`** - Get Drip Accounts for a specific customer
+12. **`get_drip_subscriptions`** - Get Drip Subscriptions for a specific customer
 
 ### Development Workflow
 
@@ -134,7 +143,6 @@ node build/index.js  # Should refresh automatically
 - `get-tokens.js` - OAuth flow with environment variable support
 - `.env.example` - Template for environment variables
 - `claude-desktop-config.example.json` - Template for Claude Desktop config
-- `oauth-improvement-plan.md` - Documentation of OAuth system design
 
 ### Security Notes
 
