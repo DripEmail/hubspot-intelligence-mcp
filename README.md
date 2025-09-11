@@ -129,6 +129,13 @@ This creates `hubspot-intelligence-mcp.mcpb` that can be shared internally witho
 
 ### MCPB Development Workflow
 
+#### Prerequisites
+
+1. **Install MCPB tooling**:
+   ```bash
+   npm install -g @anthropic-ai/mcpb
+   ```
+
 #### Building MCPB Packages
 
 1. **Ensure credentials are set** in `.env` file:
@@ -168,19 +175,34 @@ Users receiving the MCPB package simply:
 - **Automatic refresh**: Embedded refresh tokens keep access current
 - **Git security**: MCPB files never committed to version control
 
-### Manual MCPB Creation
+#### Installing MCPB Packages (End Users)
 
-For advanced use cases:
+Users receiving an MCPB package:
+
+1. **Download** the `.mcpb` file
+2. **Double-click** to install in Claude Desktop (or drag & drop)
+3. **Restart** Claude Desktop  
+4. **Start using** - no configuration needed!
+
+#### Manual MCPB Creation
+
+For advanced use cases or debugging:
 
 ```bash
-# 1. Build TypeScript
+# 1. Install MCPB tooling (if not already installed)
+npm install -g @anthropic-ai/mcpb
+
+# 2. Build TypeScript
 npm run build
 
-# 2. Run custom build script
+# 3. Run custom build script (embeds credentials)
 node build-mcpb.js
 
-# 3. Manual MCPB creation (if needed)
+# 4. Manual MCPB creation (if automated step failed)
 npx mcpb pack
+
+# 5. Validate the package
+mcpb info hubspot-intelligence-mcp.mcpb
 ```
 
 ## 🔐 Security & OAuth Setup
