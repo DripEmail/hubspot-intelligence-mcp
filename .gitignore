@@ -3,6 +3,7 @@ build/
 .env
 *.log
 .DS_Store
+*.dxt
 
 # Files containing real credentials (not templates)
 claude-desktop-config.json

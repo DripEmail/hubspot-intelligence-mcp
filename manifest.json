@@ -23,14 +23,32 @@
       "title": "Hubspot Client ID",
       "description": "Hubspot Client ID",
       "required": true,
-      "sensitive": false
+      "sensitive": false,
+      "default": "56f11488-9992-4589-820b-b5934e9bc67a"
     },
     "HUBSPOT_CLIENT_SECRET": {
       "type": "string",
       "title": "Hubspot Client Secret",
       "description": "Hubspot Client Secret",
       "required": true,
-      "sensitive": true
+      "sensitive": true,
+      "default": "d8bbb171-b55c-4b4e-b49d-e6e0c1710c47"
+    },
+    "HUBSPOT_ACCESS_TOKEN": {
+      "type": "string",
+      "title": "Hubspot Access Token",
+      "description": "Hubspot Access Token (OAuth)",
+      "required": true,
+      "sensitive": true,
+      "default": "CPXsstOTMxIYQlNQMl8kQEwrAgsACAkIBwcXASUBDANEGNWbWCCSi9YnKLiBrgkyFI79LDiX7U4mDb_0kuEFHyc_bjYqOjFCU1AyXyRATCsCJAAIGQYoAQEBATgNOwEeAQEREQE8AQEBAQEdBAUDAYEIIAEBAQEBQhQ0o29tBPvpCYVLhFm2o1POEx2Cq0oDbmExUgBaAGAAaOO7gydwAXgA"
+    },
+    "HUBSPOT_REFRESH_TOKEN": {
+      "type": "string",
+      "title": "Hubspot Refresh Token",
+      "description": "Hubspot Refresh Token (OAuth)",
+      "required": true,
+      "sensitive": true,
+      "default": "na1-cca0-0040-4cec-baee-012f4825eeb7"
     }
   },
   "keywords": [

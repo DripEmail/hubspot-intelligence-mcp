@@ -13,9 +13,26 @@ import * as path from 'path';
 import { HubSpotClient } from './hubspot-client.js';
 import { IntelligenceService } from './intelligence-service.js';
 
-// Load .env file from the project root directory
-const envPath = path.resolve(__dirname, '..', '.env');
-dotenv.config({ path: envPath });
+// For unpacked development, try to load .env file if it exists
+// For packed DXT, environment variables come from DXT user_config
+try {
+  const envPath = path.resolve(__dirname, '..', '.env');
+  if (require('fs').existsSync(envPath)) {
+    const result = dotenv.config({ path: envPath });
+    console.error('🔧 Development mode: loaded .env file');
+  } else {
+    console.error('📦 Production mode: using environment variables from DXT config');
+  }
+} catch (error) {
+  console.error('🔧 Using environment variables directly (packed mode)');
+}
+
+// Debug environment variables (without showing sensitive values)
+console.error('🔍 Environment check:');
+console.error(`  HUBSPOT_CLIENT_ID: ${process.env.HUBSPOT_CLIENT_ID ? '✅ Set' : '❌ Missing'}`);
+console.error(`  HUBSPOT_CLIENT_SECRET: ${process.env.HUBSPOT_CLIENT_SECRET ? '✅ Set' : '❌ Missing'}`);
+console.error(`  HUBSPOT_ACCESS_TOKEN: ${process.env.HUBSPOT_ACCESS_TOKEN ? '✅ Set' : '❌ Missing'}`);
+console.error(`  HUBSPOT_REFRESH_TOKEN: ${process.env.HUBSPOT_REFRESH_TOKEN ? '✅ Set' : '❌ Missing'}`);
 
 class HubSpotIntelligenceMCPServer {
   private server: Server;
