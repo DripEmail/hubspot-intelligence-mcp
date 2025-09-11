@@ -58,7 +58,7 @@ class HubSpotIntelligenceMCPServer {
     try {
       // Validate and refresh tokens on startup
       await this.hubspotClient.validateAndRefreshTokens();
-      console.log('HubSpot Intelligence MCP Server initialized successfully');
+      console.error('HubSpot Intelligence MCP Server initialized successfully');
     } catch (error) {
       console.error('Failed to initialize HubSpot Intelligence MCP Server:', (error as Error).message);
       throw error;
@@ -243,6 +243,50 @@ class HubSpotIntelligenceMCPServer {
                 },
               },
               required: ['customerName'],
+            },
+          },
+          {
+            name: 'get_customer_executive_summary',
+            description: 'Get comprehensive executive summary with intelligent company selection and strategic assessment',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                identifier: {
+                  type: 'string',
+                  description: 'Company name (e.g., "Levels Health"), company ID (e.g., "18727308096"), or subscription ID (e.g., "976246878")',
+                },
+                options: {
+                  type: 'object',
+                  properties: {
+                    includeFinancials: {
+                      type: 'boolean',
+                      description: 'Include financial metrics and revenue data (default: true)',
+                      default: true,
+                    },
+                    includeSupport: {
+                      type: 'boolean',
+                      description: 'Include support ticket analysis (default: true)',
+                      default: true,
+                    },
+                    includeCommunications: {
+                      type: 'boolean',
+                      description: 'Include email and communication metrics (default: true)',
+                      default: true,
+                    },
+                    includeStrategicAssessment: {
+                      type: 'boolean',
+                      description: 'Include strategic assessment and recommendations (default: true)',
+                      default: true,
+                    },
+                    lookbackDays: {
+                      type: 'number',
+                      description: 'How far back to look for activity trends (default: 180)',
+                      default: 180,
+                    },
+                  },
+                },
+              },
+              required: ['identifier'],
             },
           },
         ],
@@ -650,6 +694,36 @@ class HubSpotIntelligenceMCPServer {
             };
           }
 
+          case 'get_customer_executive_summary': {
+            const { identifier, options = {} } = args as { 
+              identifier: string; 
+              options?: {
+                includeFinancials?: boolean;
+                includeSupport?: boolean;
+                includeCommunications?: boolean;
+                includeStrategicAssessment?: boolean;
+                lookbackDays?: number;
+              }
+            };
+            
+            const executiveSummary = await this.intelligenceService.getCustomerExecutiveSummary(identifier, {
+              includeFinancials: options.includeFinancials ?? true,
+              includeSupport: options.includeSupport ?? true,
+              includeCommunications: options.includeCommunications ?? true,
+              includeStrategicAssessment: options.includeStrategicAssessment ?? true,
+              lookbackDays: options.lookbackDays ?? 180
+            });
+            
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify(executiveSummary, null, 2),
+                },
+              ],
+            };
+          }
+
           default:
             throw new McpError(
               ErrorCode.MethodNotFound,
@@ -683,7 +757,7 @@ class HubSpotIntelligenceMCPServer {
     const transport = new StdioServerTransport();
     await this.server.connect(transport);
     
-    console.error('HubSpot Intelligence MCP server running on stdio');
+    // HubSpot Intelligence MCP server running on stdio
   }
 }
 

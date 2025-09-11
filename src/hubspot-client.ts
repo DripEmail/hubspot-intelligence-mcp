@@ -37,17 +37,18 @@ export class HubSpotClient {
    */
   async validateAndRefreshTokens(): Promise<void> {
     try {
-      console.log('Validating HubSpot tokens...');
+      // Validating HubSpot tokens...
       
       // Test current access token with a simple API call
       await this.client.get('/account-info/v3/details');
       
-      console.log('HubSpot tokens are valid');
+      // HubSpot tokens are valid
     } catch (error: any) {
       if (error.response?.status === 401) {
-        console.log('Access token expired, attempting refresh...');
+        console.error('Access token expired, attempting refresh...');
         
         if (!this.refreshToken || !this.clientId || !this.clientSecret) {
+          console.error('Cannot refresh token: missing refresh token or client credentials');
           throw new Error('Cannot refresh token: missing refresh token or client credentials. Please run: node get-tokens.js');
         }
         
@@ -100,7 +101,7 @@ export class HubSpotClient {
       // Persist updated tokens to .env file
       await this.saveTokensToEnvFile(newAccessToken, newRefreshToken);
 
-      console.log('Successfully refreshed and saved HubSpot access token');
+      console.error('Successfully refreshed and saved HubSpot access token');
     } catch (error) {
       console.error('Failed to refresh HubSpot access token:', error);
       throw error;
@@ -462,6 +463,148 @@ export class HubSpotClient {
       return response.data.results || [];
     } catch (error) {
       console.error(`Error searching custom objects by property ${propertyName}=${value}:`, error);
+      return [];
+    }
+  }
+
+  // Executive Summary Helper Methods
+
+  async findCompaniesBySubscriptionId(subscriptionId: string): Promise<HubSpotCompany[]> {
+    try {
+      // First get custom object schemas to find Drip subscription type
+      const schemas = await this.getCustomObjectSchemas();
+      const dripSubscriptionSchema = schemas.find(schema => 
+        schema.name.toLowerCase().includes('drip') && 
+        schema.name.toLowerCase().includes('subscription')
+      );
+
+      if (!dripSubscriptionSchema) {
+        console.warn('Drip Subscriptions custom object schema not found');
+        return [];
+      }
+
+      // Find subscription by ID
+      let subscription: HubSpotCustomObject;
+      try {
+        subscription = await this.getCustomObject(dripSubscriptionSchema.objectTypeId, subscriptionId);
+      } catch (error) {
+        // Try searching by subscription ID as a property
+        const subscriptions = await this.searchCustomObjectsByProperty(
+          dripSubscriptionSchema.objectTypeId, 
+          'subscription_id', 
+          subscriptionId
+        );
+        if (!subscriptions.length) {
+          console.warn(`No subscription found with ID: ${subscriptionId}`);
+          return [];
+        }
+        subscription = subscriptions[0];
+      }
+
+      // Get associated companies
+      if (!subscription.associations?.companies?.results?.length) {
+        console.warn(`No companies associated with subscription: ${subscriptionId}`);
+        return [];
+      }
+
+      // Fetch full company details
+      const companyIds = subscription.associations.companies.results.map(c => c.id);
+      const companies: HubSpotCompany[] = [];
+
+      for (const companyId of companyIds) {
+        try {
+          const company = await this.getCompany(companyId);
+          companies.push(company);
+        } catch (error) {
+          console.warn(`Failed to fetch company ${companyId}:`, error);
+        }
+      }
+
+      return companies;
+    } catch (error) {
+      console.error(`Error finding companies by subscription ID ${subscriptionId}:`, error);
+      return [];
+    }
+  }
+
+  async searchCompaniesWithLimit(query: string, limit: number = 20): Promise<HubSpotCompany[]> {
+    try {
+      const response = await this.client.post('/crm/v3/objects/companies/search', {
+        query,
+        limit,
+        properties: ['name', 'domain', 'industry', 'phone', 'city', 'state', 'country',
+                     'numberofemployees', 'annualrevenue', 'lifecyclestage', 'createdate',
+                     'lastmodifieddate', 'hs_object_id']
+      });
+      return response.data.results || [];
+    } catch (error) {
+      console.error('Error searching companies with limit:', error);
+      throw error;
+    }
+  }
+
+  async getCompanyByDomain(domain: string): Promise<HubSpotCompany | null> {
+    try {
+      const response = await this.client.post('/crm/v3/objects/companies/search', {
+        filterGroups: [
+          {
+            filters: [
+              {
+                propertyName: 'domain',
+                operator: 'EQ',
+                value: domain
+              }
+            ]
+          }
+        ],
+        properties: ['name', 'domain', 'industry', 'phone', 'city', 'state', 'country',
+                     'numberofemployees', 'annualrevenue', 'lifecyclestage', 'createdate',
+                     'lastmodifieddate', 'hs_object_id'],
+        limit: 1
+      });
+      
+      const results = response.data.results || [];
+      return results.length > 0 ? results[0] : null;
+    } catch (error) {
+      console.error(`Error finding company by domain ${domain}:`, error);
+      return null;
+    }
+  }
+
+  async getCompanyDripSubscriptions(companyId: string): Promise<HubSpotCustomObject[]> {
+    try {
+      const schemas = await this.getCustomObjectSchemas();
+      const dripSubscriptionSchema = schemas.find(schema => 
+        schema.name.toLowerCase().includes('drip') && 
+        schema.name.toLowerCase().includes('subscription')
+      );
+
+      if (!dripSubscriptionSchema) {
+        return [];
+      }
+
+      return await this.getCustomObjectsByCompany(dripSubscriptionSchema.objectTypeId, companyId);
+    } catch (error) {
+      console.error(`Error getting Drip subscriptions for company ${companyId}:`, error);
+      return [];
+    }
+  }
+
+  async getCompanyDripAccounts(companyId: string): Promise<HubSpotCustomObject[]> {
+    try {
+      const schemas = await this.getCustomObjectSchemas();
+      const dripAccountSchema = schemas.find(schema => 
+        schema.name.toLowerCase().includes('drip') && 
+        schema.name.toLowerCase().includes('account')
+      );
+
+      if (!dripAccountSchema) {
+        return [];
+      }
+
+      return await this.getCustomObjectsByCompany(dripAccountSchema.objectTypeId, companyId);
+    } catch (error) {
+      console.error(`Error getting Drip accounts for company ${companyId}:`, error);
       return [];
     }
   }
