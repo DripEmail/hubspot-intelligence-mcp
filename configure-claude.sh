@@ -57,6 +57,14 @@ if [ ! -f "$PROJECT_PATH/build/index.js" ]; then
     exit 1
 fi
 
+# Get the full path to node executable
+NODE_PATH=$(which node)
+if [ -z "$NODE_PATH" ]; then
+    echo -e "${RED}❌ Node.js not found in PATH. Please install Node.js.${NC}"
+    exit 1
+fi
+echo -e "${BLUE}Using Node.js at: ${NODE_PATH}${NC}"
+
 # Check if .env file exists
 if [ ! -f "$PROJECT_PATH/.env" ]; then
     echo -e "${RED}❌ .env file not found. Please run 'node get-tokens.js' first.${NC}"
@@ -67,7 +75,7 @@ fi
 MCP_CONFIG='{
   "mcpServers": {
     "hubspot-intelligence": {
-      "command": "node",
+      "command": "'$NODE_PATH'",
       "args": ["'$PROJECT_PATH'/build/index.js"],
       "cwd": "'$PROJECT_PATH'"
     }
@@ -82,46 +90,46 @@ else
     # Config file exists, need to merge
     echo -e "${YELLOW}📝 Updating existing Claude Desktop configuration...${NC}"
     
-    # Check if the file contains valid JSON
-    if ! python3 -m json.tool "$CLAUDE_CONFIG_FILE" > /dev/null 2>&1; then
+    # Check if the file contains valid JSON using Node.js
+    if ! node -e "JSON.parse(require('fs').readFileSync('$CLAUDE_CONFIG_FILE', 'utf8'))" 2>/dev/null; then
         echo -e "${RED}❌ Existing config file is not valid JSON. Please fix or delete: $CLAUDE_CONFIG_FILE${NC}"
         exit 1
     fi
     
-    # Use Python to merge the configurations
-    python3 -c "
-import json
-import sys
+    # Use Node.js to merge the configurations
+    node -e "
+const fs = require('fs');
 
-# Read existing config
-try:
-    with open('$CLAUDE_CONFIG_FILE', 'r') as f:
-        config = json.load(f)
-except:
-    config = {}
-
-# Ensure mcpServers exists
-if 'mcpServers' not in config:
-    config['mcpServers'] = {}
-
-# Add or update our server
-config['mcpServers']['hubspot-intelligence'] = {
-    'command': 'node',
-    'args': ['$PROJECT_PATH/build/index.js'],
-    'cwd': '$PROJECT_PATH'
+// Read existing config
+let config = {};
+try {
+    config = JSON.parse(fs.readFileSync('$CLAUDE_CONFIG_FILE', 'utf8'));
+} catch (e) {
+    config = {};
 }
 
-# Write back
-with open('$CLAUDE_CONFIG_FILE', 'w') as f:
-    json.dump(config, f, indent=2)
+// Ensure mcpServers exists
+if (!config.mcpServers) {
+    config.mcpServers = {};
+}
 
-print('✅ Configuration updated successfully')
+// Add or update our server
+config.mcpServers['hubspot-intelligence'] = {
+    'command': '$NODE_PATH',
+    'args': ['$PROJECT_PATH/build/index.js'],
+    'cwd': '$PROJECT_PATH'
+};
+
+// Write back
+fs.writeFileSync('$CLAUDE_CONFIG_FILE', JSON.stringify(config, null, 2));
+
+console.log('✅ Configuration updated successfully');
 "
 fi
 
 # Verify the configuration was written correctly
 echo -e "${BLUE}🔍 Verifying configuration...${NC}"
-if python3 -m json.tool "$CLAUDE_CONFIG_FILE" > /dev/null 2>&1; then
+if node -e "JSON.parse(require('fs').readFileSync('$CLAUDE_CONFIG_FILE', 'utf8'))" 2>/dev/null; then
     echo -e "${GREEN}✅ Configuration file is valid JSON${NC}"
 else
     echo -e "${RED}❌ Configuration file is invalid JSON${NC}"
@@ -130,7 +138,7 @@ fi
 
 # Show the current configuration
 echo -e "${BLUE}📋 Current Claude Desktop configuration:${NC}"
-python3 -m json.tool "$CLAUDE_CONFIG_FILE"
+node -e "console.log(JSON.stringify(JSON.parse(require('fs').readFileSync('$CLAUDE_CONFIG_FILE', 'utf8')), null, 2))"
 
 echo
 echo -e "${GREEN}✅ Claude Desktop configuration completed successfully!${NC}"

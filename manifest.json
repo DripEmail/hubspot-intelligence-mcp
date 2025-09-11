@@ -1,0 +1,44 @@
+{
+  "dxt_version": "0.1",
+  "name": "hubspot-intelligence-mcp",
+  "version": "1.0.0",
+  "description": "HubSpot MCP server for executive customer intelligence - aggregates CRM data for natural language queries",
+  "author": {
+    "name": "Drip"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "build/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/build/index.js"
+      ],
+      "env": {}
+    }
+  },
+  "user_config": {
+    "HUBSPOT_CLIENT_ID": {
+      "type": "string",
+      "title": "Hubspot Client ID",
+      "description": "Hubspot Client ID",
+      "required": true,
+      "sensitive": false
+    },
+    "HUBSPOT_CLIENT_SECRET": {
+      "type": "string",
+      "title": "Hubspot Client Secret",
+      "description": "Hubspot Client Secret",
+      "required": true,
+      "sensitive": true
+    }
+  },
+  "keywords": [
+    "hubspot"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DripEmail/hubspot-intelligence-mcp"
+  }
+}
