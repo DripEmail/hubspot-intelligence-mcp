@@ -45,20 +45,17 @@ Transform natural language questions into comprehensive customer intelligence:
    npm install
    ```
 
-3. **Deploy the included OAuth app:**
+3. **Set up OAuth credentials:**
    ```bash
-   cd hubspot-oauth-app
-   ./deploy.sh
-   cd ..
-   
-   # Copy client ID/secret from HubSpot to .env:
+   # Copy environment template and configure credentials:
    cp .env.example .env
-   # Edit .env with your deployed app's credentials
+   # Edit .env with your HubSpot OAuth app credentials:
+   # HUBSPOT_CLIENT_ID=your-client-id
+   # HUBSPOT_CLIENT_SECRET=your-client-secret
    
-   # Get OAuth tokens:
-   cp get-tokens.example.js get-tokens.js
-   # Edit get-tokens.js with your client ID/secret
+   # Get OAuth tokens (secure - no hardcoded credentials):
    node get-tokens.js
+   # Follow browser prompts to authorize and get tokens
    ```
 
 4. **Build and configure:**
@@ -150,9 +147,12 @@ For detailed deployment instructions, see [`hubspot-oauth-app/DEPLOY.md`](hubspo
 - ✅ **One-click deploy** - Simple script-based deployment
 
 ### Token Management
-- **Automatic token refresh** using refresh tokens
+- **Environment-based configuration** - No hardcoded credentials in source code
+- **Interactive OAuth flow** - Secure browser-based token acquisition
+- **Automatic token refresh** using refresh tokens  
 - **Secure token storage** via environment variables
 - **OAuth 2.0 best practices** implementation
+- **Format validation** - Helpful error messages for credential setup
 
 ## 📊 Live Test Results
 
@@ -179,7 +179,7 @@ For detailed deployment instructions, see [`hubspot-oauth-app/DEPLOY.md`](hubspo
   - `deploy.sh` - One-click OAuth app deployment script
   - `DEPLOY.md` - OAuth app deployment documentation
 - **`setup-for-ceo.sh`** - One-click setup script for executives
-- **`get-tokens.example.js`** - OAuth token acquisition script template
+- **`get-tokens.js`** - Secure OAuth token acquisition script (environment-based)
 - **`claude-desktop-config.example.json`** - Claude Desktop configuration template
 - **`.env.example`** - Environment variables template
 - **`DEPLOYMENT.md`** - Comprehensive deployment guide

@@ -3,12 +3,7 @@
     "hubspot-intelligence": {
       "command": "node",
       "args": ["/absolute/path/to/hubspot-intelligence-mcp/build/index.js"],
-      "env": {
-        "HUBSPOT_ACCESS_TOKEN": "your-hubspot-access-token-here",
-        "HUBSPOT_REFRESH_TOKEN": "your-hubspot-refresh-token-here",
-        "HUBSPOT_CLIENT_ID": "your-hubspot-client-id-here",
-        "HUBSPOT_CLIENT_SECRET": "your-hubspot-client-secret-here"
-      }
+      "cwd": "/absolute/path/to/hubspot-intelligence-mcp"
     }
   }
 }

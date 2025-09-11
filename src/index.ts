@@ -9,10 +9,13 @@ import {
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
 import * as dotenv from 'dotenv';
+import * as path from 'path';
 import { HubSpotClient } from './hubspot-client.js';
 import { IntelligenceService } from './intelligence-service.js';
 
-dotenv.config();
+// Load .env file from the project root directory
+const envPath = path.resolve(__dirname, '..', '.env');
+dotenv.config({ path: envPath });
 
 class HubSpotIntelligenceMCPServer {
   private server: Server;
@@ -26,7 +29,11 @@ class HubSpotIntelligenceMCPServer {
     const clientSecret = process.env.HUBSPOT_CLIENT_SECRET;
 
     if (!accessToken || !refreshToken) {
-      throw new Error('HUBSPOT_ACCESS_TOKEN and HUBSPOT_REFRESH_TOKEN are required');
+      throw new Error('HUBSPOT_ACCESS_TOKEN and HUBSPOT_REFRESH_TOKEN are required. Please run: node get-tokens.js');
+    }
+
+    if (!clientId || !clientSecret) {
+      console.warn('HUBSPOT_CLIENT_ID and HUBSPOT_CLIENT_SECRET not provided - token refresh will not work');
     }
 
     this.hubspotClient = new HubSpotClient(accessToken, refreshToken, clientId, clientSecret);
@@ -45,6 +52,17 @@ class HubSpotIntelligenceMCPServer {
     );
 
     this.setupToolHandlers();
+  }
+
+  async initialize(): Promise<void> {
+    try {
+      // Validate and refresh tokens on startup
+      await this.hubspotClient.validateAndRefreshTokens();
+      console.log('HubSpot Intelligence MCP Server initialized successfully');
+    } catch (error) {
+      console.error('Failed to initialize HubSpot Intelligence MCP Server:', (error as Error).message);
+      throw error;
+    }
   }
 
   private setupToolHandlers() {
@@ -498,6 +516,9 @@ class HubSpotIntelligenceMCPServer {
   }
 
   async run() {
+    // Initialize and validate tokens before starting server
+    await this.initialize();
+    
     const transport = new StdioServerTransport();
     await this.server.connect(transport);
     
